@@ -3,14 +3,15 @@ import { supabase } from './supabaseClient'
 import { useWorkStatus } from './WorkGuard'
 import { fetchAllPages, matchesTitle } from './catalog'
 import { deleteBookletRecord } from './bookletApi'
+import { bookletSongVersions } from './bookletModel'
 
 const button = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
 const field = 'rounded border border-slate-400 px-3 py-2'
-const emptyBooklet = () => ({ id: null, titolo_riga_1: '', titolo_riga_2: '', intestazione: '', nome_gruppo: '', pubblicato: false, canti: [] })
+const emptyBooklet = () => ({ id: null, titolo_riga_1: '', titolo_riga_2: '', intestazione: '', nome_gruppo: '', pubblicato: false, per_musicisti: false, canti: [] })
 
 async function loadData() {
   const [booklets, songs] = await Promise.all([
-    fetchAllPages((from, to) => supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,pubblicato,libretto_canti(id,canto_id,posizione,versione)', { count: 'exact' }).order('created_at').order('id').range(from, to)),
+    fetchAllPages((from, to) => supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,pubblicato,per_musicisti,libretto_canti(id,canto_id,posizione,versione)', { count: 'exact' }).order('created_at').order('id').range(from, to)),
     fetchAllPages((from, to) => supabase.from('canti_solo_testo').select('id,titolo,canti_con_accordi(canto_id)', { count: 'exact' }).order('titolo').order('id').range(from, to)),
   ])
   return { booklets, songs }
@@ -44,9 +45,9 @@ export default function BookletManager({ catalogVersion }) {
     if (dirty && !window.confirm('Abbandonare le modifiche non salvate?')) return
     const selected = item ? {
       id: item.id, titolo_riga_1: item.titolo_riga_1, titolo_riga_2: item.titolo_riga_2,
-      intestazione: item.intestazione, nome_gruppo: item.nome_gruppo, pubblicato: item.pubblicato,
+      intestazione: item.intestazione, nome_gruppo: item.nome_gruppo, pubblicato: item.pubblicato, per_musicisti: item.per_musicisti,
       canti: [...item.libretto_canti].sort((a, b) => a.posizione - b.posizione)
-        .map((entry) => ({ key: entry.id, id: entry.canto_id, versione: entry.versione })),
+        .map((entry) => ({ key: entry.id, id: entry.canto_id })),
     } : emptyBooklet()
     setBooklet(selected)
     setBaseline(selected)
@@ -61,7 +62,7 @@ export default function BookletManager({ catalogVersion }) {
     if (!selectedSongs.length) { setError('Seleziona almeno un canto.'); return }
     setBooklet((previous) => ({
       ...previous,
-      canti: [...previous.canti, ...selectedSongs.map((id) => ({ key: crypto.randomUUID(), id, versione: 'solo_testo' }))],
+      canti: [...previous.canti, ...selectedSongs.map((id) => ({ key: crypto.randomUUID(), id }))],
     }))
     setSelectedSongs([])
     setError('')
@@ -126,7 +127,8 @@ export default function BookletManager({ catalogVersion }) {
       const payload = {
         titolo_riga_1: booklet.titolo_riga_1, titolo_riga_2: booklet.titolo_riga_2,
         intestazione: booklet.intestazione, nome_gruppo: booklet.nome_gruppo,
-        pubblicato: publish, canti: booklet.canti.map(({ id, versione }) => ({ id, versione })),
+        pubblicato: publish, per_musicisti: booklet.per_musicisti,
+        canti: bookletSongVersions(booklet.canti, data.songs, booklet.per_musicisti),
       }
       const { data: id, error: saveError } = await supabase.rpc('salva_libretto', { p_id: booklet.id, p_dati: payload })
       if (saveError) throw saveError
@@ -175,9 +177,13 @@ export default function BookletManager({ catalogVersion }) {
         ].map(([key, label]) => (
           <label className="grid gap-1" key={key}>{label}<input className={field} value={booklet[key]} onChange={(event) => setBooklet((previous) => ({ ...previous, [key]: event.target.value }))} /></label>
         ))}
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={booklet.per_musicisti} onChange={(event) => setBooklet((previous) => ({ ...previous, per_musicisti: event.target.checked }))} />
+          Libretto per musicisti (con accordi)
+        </label>
         <div className="song-picker">
           <h5 className="font-semibold">Aggiungi canti</h5>
-          <p className="text-sm text-slate-600">Seleziona uno o più canti, poi scegli la versione nell'elenco.</p>
+          <p className="text-sm text-slate-600">Seleziona uno o più canti. Se gli accordi non sono disponibili viene usato il solo testo.</p>
           <label className="mt-3 grid gap-1">Cerca canti
             <input type="search" className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca per titolo" />
           </label>
@@ -188,7 +194,7 @@ export default function BookletManager({ catalogVersion }) {
                 const checked = event.target.checked
                 setSelectedSongs((previous) => checked ? [...previous, item.id] : previous.filter((id) => id !== item.id))
               }} />
-              <span>{item.titolo}<small>{item.canti_con_accordi ? 'Testo e accordi' : 'Solo testo'}</small></span>
+              <span>{item.titolo}<small>{booklet.per_musicisti && item.canti_con_accordi ? 'Con accordi' : 'Solo testo'}</small></span>
             </label></li>)}
           </ul>
           <button type="button" className={`${button} mt-3`} disabled={!selectedSongs.length} onClick={addSongs}>Aggiungi selezionati ({selectedSongs.length})</button>
@@ -201,15 +207,6 @@ export default function BookletManager({ catalogVersion }) {
               draggable onDragStart={() => setDragged(index)} onDragEnd={() => setDragged(null)}
               onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); moveSong(dragged, index) }}>
               <span>{index + 1}. {data.songs.find((entry) => entry.id === item.id)?.titolo ?? 'Canto non disponibile'}</span>
-              <label className="grid gap-1 text-sm">Versione canto {index + 1}
-                <select className={field} value={item.versione} onChange={(event) => {
-                  const versione = event.target.value
-                  setBooklet((previous) => ({ ...previous, canti: previous.canti.map((entry, position) => position === index ? { ...entry, versione } : entry) }))
-                }}>
-                  <option value="solo_testo">Solo testo</option>
-                  {(data.songs.find((entry) => entry.id === item.id)?.canti_con_accordi || item.versione === 'con_accordi') && <option value="con_accordi">Con accordi</option>}
-                </select>
-              </label>
               <button type="button" className={button} aria-label={`Sposta su canto ${index + 1}`} onClick={() => moveSong(index, index - 1)} disabled={index === 0}>↑</button>
               <button type="button" className={button} aria-label={`Sposta giù canto ${index + 1}`} onClick={() => moveSong(index, index + 1)} disabled={index === booklet.canti.length - 1}>↓</button>
               <button type="button" className={button} onClick={() => setBooklet((previous) => ({ ...previous, canti: previous.canti.filter((_, position) => position !== index) }))}>Rimuovi canto {index + 1}</button>

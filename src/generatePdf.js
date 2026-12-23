@@ -50,7 +50,8 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
   const booklet = format === 'booklet'
   const width = booklet ? 841.89 / 2 : 595.276
   const height = booklet ? 595.276 : 841.89
-  const margin = booklet ? 25.512 : 34.016
+  const margin = booklet ? 14 * 72 / 25.4 : 34.016
+  const topMargin = booklet ? 12 * 72 / 25.4 : margin
   const gap = 22.677
   const columns = booklet ? 1 : 2
   const columnWidth = (width - 2 * margin - (columns - 1) * gap) / columns
@@ -62,6 +63,9 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
     italic: await document.embedFont(fontBytes.italic, { subset: true }),
     boldItalic: await document.embedFont(fontBytes.boldItalic, { subset: true }),
   }
+  const bottomMargin = booklet
+    ? topMargin + Math.max(...Object.values(fonts).map((font) => font.heightAtSize(fontSize) - font.heightAtSize(fontSize, { descender: false })))
+    : margin
   let page = document.addPage([width, height])
 
   function center(text, y, font, desiredSize) {
@@ -70,28 +74,28 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
     page.drawText(text, { x: (width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
   }
 
-  center(model.heading, height - margin - 12, fonts.normal, 11)
+  center(model.heading, height - topMargin - 12, fonts.normal, 11)
   center(model.title1, height / 2 + 5, fonts.bold, 24)
   center(model.title2, height / 2 - 27, fonts.bold, 24)
-  center(model.group, margin, fonts.normal, 11)
+  center(model.group, booklet ? topMargin + fonts.normal.heightAtSize(11) - fonts.normal.heightAtSize(11, { descender: false }) : margin, fonts.normal, 11)
 
   let column = 0
-  let y = height - margin
+  let y = height - topMargin
   function nextPage() {
     page = document.addPage([width, height])
     column = 0
-    y = height - margin
+    y = height - topMargin
   }
   function nextColumn() {
     if (column + 1 < columns) {
       column += 1
-      y = height - margin
+      y = height - topMargin
     } else {
-          nextPage()
+      nextPage()
     }
   }
   function x() { return margin + column * (columnWidth + gap) }
-  function ensure(size) { if (y - size < margin) nextColumn() }
+  function ensure(size) { if (y - size < bottomMargin) nextColumn() }
   function drawWrapped(lines) {
     for (const line of lines) {
       ensure(lineHeight)
@@ -156,9 +160,10 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
       const base = section.tipo === 'ritornello' ? fonts.bold : section.tipo === 'speciale' ? fonts.italic : fonts.normal
       const lines = section.righe.flatMap((line) => songLines(line, base, song.chords !== false))
       const blockHeight = lines.reduce((total, line) => total + line.height, 0)
-      const scale = booklet && blockHeight > height - 2 * margin ? (height - 2 * margin) / blockHeight : 1
+      const availableHeight = height - topMargin - bottomMargin
+      const scale = booklet && blockHeight > availableHeight ? availableHeight / blockHeight : 1
       const scaledHeight = blockHeight * scale
-      if ((booklet || blockHeight <= height - 2 * margin) && y - scaledHeight < margin) nextColumn()
+      if ((booklet || blockHeight <= availableHeight) && y - scaledHeight < bottomMargin) nextColumn()
       drawSongLines(lines, scale)
       y -= 8
     }
@@ -172,7 +177,7 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
   for (const song of model.index) {
     const lines = wrap([{ text: song.title.toLocaleUpperCase('it-IT'), bold: false }], fonts.normal, fonts.bold, columnWidth - 28)
     const blockHeight = lines.length * lineHeight
-    if (blockHeight <= height - 2 * margin && y - blockHeight < margin) nextColumn()
+    if (blockHeight <= height - topMargin - bottomMargin && y - blockHeight < bottomMargin) nextColumn()
     for (let index = 0; index < lines.length; index += 1) {
       ensure(lineHeight)
       y -= lineHeight
@@ -194,12 +199,11 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
     ...Array(totalPages - logicalPages.length).fill(null),
     ...logicalPages.slice(indexStart),
   ]
-  for (let first = 0, last = totalPages - 1; first < last; first += 2, last -= 2) {
-    for (const [left, right] of [[last, first], [first + 1, last - 1]]) {
-      const sheet = imposed.addPage([width * 2, height])
-      if (pages[left]) sheet.drawPage(pages[left], { x: 0, y: 0, width, height })
-      if (pages[right]) sheet.drawPage(pages[right], { x: width, y: 0, width, height })
-    }
+  for (let i = 0; i < totalPages / 2; i += 1) {
+    const [left, right] = i % 2 === 0 ? [totalPages - i - 1, i] : [i, totalPages - i - 1]
+    const sheet = imposed.addPage([width * 2, height])
+    if (pages[left]) sheet.drawPage(pages[left], { x: 0, y: 0, width, height })
+    if (pages[right]) sheet.drawPage(pages[right], { x: width, y: 0, width, height })
   }
   return imposed.save()
 }

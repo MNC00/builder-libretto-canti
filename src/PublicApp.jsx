@@ -102,7 +102,7 @@ function Reader({ id }) {
     let active = true
     setBooklet(null)
     setError('')
-    supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,libretto_canti(id,posizione,versione,canti_solo_testo(id,titolo,contenuto,canti_con_accordi(contenuto)))')
+    supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,per_musicisti,libretto_canti(id,posizione,versione,canti_solo_testo(id,titolo,contenuto,canti_con_accordi(contenuto)))')
       .eq('id', id).eq('pubblicato', true).maybeSingle()
       .then(({ data, error: failure }) => {
         if (!active) return
@@ -180,7 +180,7 @@ function Reader({ id }) {
       <div className="surface-card reader-songs" style={{ fontSize }}>
         {matches.map((entry) => {
           const song = entry.canti_solo_testo
-          const withChords = showChords && entry.versione === 'con_accordi'
+          const withChords = showChords && booklet.per_musicisti && Boolean(song.canti_con_accordi)
           const content = withChords ? song.canti_con_accordi?.contenuto : song.contenuto
           return (
             <article id={`song-${entry.id}`} key={entry.id} className="mb-8">

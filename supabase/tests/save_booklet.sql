@@ -27,6 +27,9 @@ begin
   if (select count(*) from public.libretto_canti where libretto_id = booklet) <> 2 then
     raise exception 'Canti mancanti';
   end if;
+  if not (select per_musicisti from public.libretti where id = booklet) then
+    raise exception 'Modalità musicisti non dedotta dal libretto esistente';
+  end if;
   payload := jsonb_set(payload, '{canti}', jsonb_build_array(
     jsonb_build_object('id', second_song, 'versione', 'solo_testo'),
     jsonb_build_object('id', first_song, 'versione', 'con_accordi')
@@ -48,6 +51,23 @@ begin
     or (select canto_id from public.libretto_canti where libretto_id = booklet and posizione = 1) <> second_song then
     raise exception 'Libretto alterato dopo un errore';
   end if;
+
+  payload := jsonb_set(payload, '{per_musicisti}', 'true');
+  payload := jsonb_set(payload, '{canti}', '[]');
+  perform public.salva_libretto(booklet, payload);
+  if not (select per_musicisti from public.libretti where id = booklet) then
+    raise exception 'Modalità musicisti non conservata per libretto vuoto';
+  end if;
+  payload := jsonb_set(payload, '{per_musicisti}', 'false');
+  perform public.salva_libretto(booklet, payload);
+  if (select per_musicisti from public.libretti where id = booklet) then
+    raise exception 'Modalità solo testo non salvata';
+  end if;
+  begin
+    perform public.salva_libretto(booklet, jsonb_set(payload, '{per_musicisti}', '"true"'));
+    raise exception 'Modalità musicisti non valida accettata';
+  exception when invalid_parameter_value then null;
+  end;
 end
 $$;
 

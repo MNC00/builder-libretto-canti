@@ -86,11 +86,12 @@ test('impone opuscolo A5 con bianchi prima dell’indice anche multipagina', asy
   for (const indexLength of [1, 150]) {
     const song = { id: 'one', number: 1, title: 'Canto unico', content: [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'Testo unico' }]] }] }
     const index = Array.from({ length: indexLength }, (_, index) => ({ number: index + 1, title: `Indice numero ${String(index + 1).padStart(3, '0')}` }))
-    const bytes = await generatePdf({ heading: '', title1: 'Copertina unica', title2: '', group: '', songs: [song], index }, await fonts(), 'booklet')
+    const bytes = await generatePdf({ heading: 'Evento', title1: 'Copertina unica', title2: 'Secondo titolo', group: 'Gruppo', songs: [song], index }, await fonts(), 'booklet')
     const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
     const document = await loading.promise
     const total = document.numPages * 2
     assert.equal(total % 4, 0)
+    if (indexLength === 150) assert.equal(total, 8)
     const logical = Array(total).fill('')
     for (let sheet = 0; sheet < document.numPages / 2; sheet += 1) {
       const positions = [[total - 1 - sheet * 2, sheet * 2], [sheet * 2 + 1, total - 2 - sheet * 2]]
@@ -99,7 +100,17 @@ test('impone opuscolo A5 con bianchi prima dell’indice anche multipagina', asy
         assert.ok(Math.abs(page.view[2] - 841.89) < 1)
         assert.ok(Math.abs(page.view[3] - 595.276) < 1)
         for (const item of (await page.getTextContent()).items) {
+          if (!item.str.trim()) continue
           const half = item.transform[4] < 841.89 / 2 ? 0 : 1
+          const x = item.transform[4] - half * 841.89 / 2
+          assert.ok(x >= 14 * 72 / 25.4 - 0.1, `${item.str}: margine sinistro`)
+          assert.ok(x + item.width <= 841.89 / 2 - 14 * 72 / 25.4 + 0.1, `${item.str}: margine destro`)
+          assert.ok(item.transform[5] >= 12 * 72 / 25.4 - 0.1, `${item.str}: margine inferiore`)
+          assert.ok(item.transform[5] + item.height <= 595.276 - 12 * 72 / 25.4 + 1, `${item.str}: margine superiore`)
+          if (['Evento', 'Copertina unica', 'Secondo titolo', 'Gruppo'].includes(item.str)) {
+            assert.equal(positions[side][half], 0)
+            assert.ok(Math.abs(item.transform[4] + item.width / 2 - 841.89 * 0.75) < 1)
+          }
           logical[positions[side][half]] += `${item.str} `
         }
       }
