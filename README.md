@@ -61,7 +61,9 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
    Usare la ricerca e i filtri per trovare i canti da rivedere; aprire una card
    con **Rivedi** per correggere testo, titolo e accordi e scegliere
    **Ritornello (grassetto)** o **Parte speciale (corsivo)** per ogni sezione.
-3. I possibili duplicati indicano le corrispondenze nell'archivio e negli
+3. Usare **Escludi canto** per saltare qualsiasi proposta errata; annullare
+   la scelta con **Reincludi canto** o ritrovarla nel filtro **Canti esclusi**.
+   I possibili duplicati indicano le corrispondenze nell'archivio e negli
    altri canti proposti. Scegliere per ciascuno se importarlo come nuovo o
    escluderlo; i pulsanti collettivi agiscono su tutti i duplicati senza
    scelta, anche nascosti dai filtri, senza modificare le decisioni già prese.

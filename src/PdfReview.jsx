@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { chooseUnresolvedDuplicates, findDuplicateMatches, hasDuplicate } from './duplicates'
+import { toggleExclusion, updateReviewedSong } from './pdfReviewState'
 import SongFields from './SongFields'
 
 const button = 'rounded border border-slate-400 px-3 py-2 text-sm disabled:opacity-50'
@@ -39,6 +40,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
     if (!candidate.song.titolo.toLocaleLowerCase('it-IT').includes(search.trim().toLocaleLowerCase('it-IT'))) return false
     if (filter === 'duplicates') return hasDuplicate(duplicates[index])
     if (filter === 'unresolved') return candidate.status !== 'saved' && !candidate.choice && hasDuplicate(duplicates[index])
+    if (filter === 'excluded') return candidate.status !== 'saved' && candidate.choice === 'exclude'
     if (filter === 'errors') return candidate.status === 'error' || (candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song))
     return true
   })
@@ -147,6 +149,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
             <option value="all">Tutti i canti</option>
             <option value="duplicates">Possibili duplicati</option>
             <option value="unresolved">Duplicati senza scelta</option>
+            <option value="excluded">Canti esclusi</option>
             <option value="errors">Da correggere / errori</option>
           </select>
         </label>
@@ -165,10 +168,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
         {matches.map(({ candidate, index }) => {
           const duplicate = duplicates[index]
           const isOpen = expanded.has(index)
-          const setSong = (change) => update(index, (item) => {
-            const next = typeof change === 'function' ? change(item.song) : change
-            return { ...item, song: next, choice: next.titolo !== item.song.titolo ? '' : item.choice, status: 'pending', error: '' }
-          })
+          const setSong = (change) => update(index, (item) => updateReviewedSong(item, change))
           return (
             <article className={`rounded border p-3 ${hasDuplicate(duplicate) ? 'border-amber-400 bg-amber-50' : 'border-slate-300'}`} key={candidate.requestId}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -179,10 +179,17 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
                   {candidate.choice === 'exclude' && candidate.status !== 'saved' && <span className="rounded bg-slate-200 px-2 py-1">Escluso</span>}
                   {candidate.status === 'error' && <span className="rounded bg-red-100 px-2 py-1">Da correggere</span>}
                   {candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song) && <span className="rounded bg-red-100 px-2 py-1">Testo mancante</span>}
+                  {candidate.status !== 'saved' && (
+                    <button type="button" className={button} disabled={busy}
+                      aria-label={`${candidate.choice === 'exclude' ? 'Reincludi' : 'Escludi'} canto ${index + 1}: ${candidate.song.titolo || 'Senza titolo'}`}
+                      onClick={() => update(index, toggleExclusion)}>
+                      {candidate.choice === 'exclude' ? 'Reincludi canto' : 'Escludi canto'}
+                    </button>
+                  )}
                   <button type="button" className={button} aria-expanded={isOpen} onClick={() => toggleExpanded(index)}>{isOpen ? 'Chiudi' : 'Rivedi'}<span className="sr-only"> {candidate.song.titolo}</span></button>
                 </div>
               </div>
-              {(hasDuplicate(duplicate) || candidate.choice) && (
+              {(hasDuplicate(duplicate) || candidate.choice === 'include') && (
                 <div className="mt-3 text-sm">
                   {duplicate.archive.length > 0 && <p>Simile nell'archivio: {duplicate.archive.join(', ')}</p>}
                   {duplicate.batch.length > 0 && <p>Simile tra i canti proposti: {duplicate.batch.map((other) => `${other + 1}. ${candidates[other].song.titolo}`).join(', ')}</p>}
