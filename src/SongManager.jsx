@@ -3,7 +3,9 @@ import { supabase } from './supabaseClient'
 import SongFields, { section, editorContentError } from './SongFields'
 import { useWorkStatus } from './WorkGuard'
 import { fetchAllPages, matchesTitle } from './catalog'
-import { deleteSongRecord } from './songApi'
+import { deleteSongRecord, mergeSongRecords } from './songApi'
+import { titleSimilarity } from './duplicates'
+import SongComparison from './SongComparison'
 
 const emptySong = () => ({ id: null, titolo: '', contenuto: [section()] })
 const buttonStyle = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
@@ -28,6 +30,10 @@ export default function SongManager({ catalogVersion }) {
   const [search, setSearch] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
   const [focusEditor, setFocusEditor] = useState(0)
+  const [comparison, setComparison] = useState(null)
+  const [comparisonSearch, setComparisonSearch] = useState('')
+  const [usage, setUsage] = useState(null)
+  const [usageError, setUsageError] = useState('')
   const editorRef = useRef(null)
   useWorkStatus('song', JSON.stringify(song) !== JSON.stringify(savedSong), saving)
 
@@ -56,6 +62,45 @@ export default function SongManager({ catalogVersion }) {
     load()
     return () => { active = false }
   }, [catalogVersion])
+
+  useEffect(() => {
+    if (!comparison?.otherId) return undefined
+    let active = true
+    setUsage(null)
+    setUsageError('')
+    Promise.all([comparison.id, comparison.otherId].map(async (id) => {
+      const rows = await fetchAllPages((from, to) => supabase.from('libretto_canti')
+        .select('id,libretto_id', { count: 'exact' }).eq('canto_id', id).order('id').range(from, to))
+      return new Set(rows.map((row) => row.libretto_id)).size
+    })).then((counts) => { if (active) setUsage(counts) })
+      .catch((failure) => { if (active) setUsageError(`Impossibile contare i libretti: ${failure.message}`) })
+    return () => { active = false }
+  }, [comparison?.id, comparison?.otherId])
+
+  async function mergeSongs(keep, discard) {
+    const dirty = [keep.id, discard.id].includes(song.id) && JSON.stringify(song) !== JSON.stringify(savedSong)
+    if (!window.confirm(`Mantenere «${keep.titolo}» ed eliminare «${discard.titolo}»? I libretti saranno aggiornati.${dirty ? ' Le modifiche non salvate andranno perse.' : ''}`)) return
+    setSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      await mergeSongRecords(supabase, keep.id, discard.id)
+      setComparison(null)
+      if ([keep.id, discard.id].includes(song.id)) {
+        const empty = emptySong()
+        setSong(empty)
+        setSavedSong(empty)
+        setEditorOpen(false)
+      }
+      setMessage('Canti uniti e libretti aggiornati.')
+      try { await loadSongs() }
+      catch (failure) { setError(`Unione completata, ma impossibile aggiornare l'elenco: ${failure.message}`) }
+    } catch (failure) {
+      setError(`Impossibile unire i canti: ${failure.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   function editSong(item) {
     if (JSON.stringify(song) !== JSON.stringify(savedSong) && !window.confirm('Abbandonare le modifiche non salvate?')) return
@@ -150,6 +195,12 @@ export default function SongManager({ catalogVersion }) {
   }
 
   const matches = songs.filter((item) => matchesTitle(item.titolo, search))
+  const first = songs.find((item) => item.id === comparison?.id)
+  const second = songs.find((item) => item.id === comparison?.otherId)
+  const suggestions = first ? songs.filter((item) => item.id !== first.id)
+    .map((item) => ({ item, score: titleSimilarity(first.titolo, item.titolo) }))
+    .sort((a, b) => b.score - a.score || a.item.titolo.localeCompare(b.item.titolo, 'it'))
+    .slice(0, 3) : []
 
   function closeEditor() {
     if (JSON.stringify(song) !== JSON.stringify(savedSong) && !window.confirm('Abbandonare le modifiche non salvate?')) return
@@ -184,6 +235,7 @@ export default function SongManager({ catalogVersion }) {
                 <span><strong>{item.titolo}</strong><small>{item.canti_con_accordi ? 'Testo e accordi' : 'Solo testo'}</small></span>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" className={buttonStyle} disabled={saving} onClick={() => editSong(item)}>Modifica<span className="sr-only"> {item.titolo}</span></button>
+                  <button type="button" className={buttonStyle} disabled={saving} onClick={() => { setComparison({ id: item.id, otherId: '' }); setComparisonSearch('') }}>Confronta / Unisci<span className="sr-only"> {item.titolo}</span></button>
                   <button type="button" className={`${buttonStyle} text-red-700`} disabled={saving} onClick={() => deleteSong(item)}>Elimina<span className="sr-only"> {item.titolo}</span></button>
                 </div>
               </li>
@@ -201,6 +253,30 @@ export default function SongManager({ catalogVersion }) {
         </fieldset>
       </form>}
       </div>
+      {first && <section className="surface-card mt-4" aria-labelledby="compare-songs-title">
+        <div className="section-heading">
+          <h4 id="compare-songs-title" className="text-lg font-semibold">Confronta / Unisci: {first.titolo}</h4>
+          <button type="button" className={buttonStyle} disabled={saving} onClick={() => setComparison(null)}>Chiudi</button>
+        </div>
+        <p className="mt-2 font-semibold">Suggerimenti</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {suggestions.map(({ item }) => <button key={item.id} type="button" className={buttonStyle} disabled={saving} onClick={() => setComparison({ id: first.id, otherId: item.id })}>{item.titolo} — {item.canti_con_accordi ? 'Con accordi' : 'Solo testo'} ({item.id.slice(0, 8)})</button>)}
+        </div>
+        <label className="mt-3 grid max-w-md gap-1">Cerca un altro canto
+          <input className="input-control" type="search" value={comparisonSearch} onChange={(event) => setComparisonSearch(event.target.value)} />
+        </label>
+        {comparisonSearch.trim() && <div className="mt-2 flex flex-wrap gap-2">
+          {songs.filter((item) => item.id !== first.id && matchesTitle(item.titolo, comparisonSearch)).map((item) =>
+            <button key={item.id} type="button" className={buttonStyle} disabled={saving} onClick={() => setComparison({ id: first.id, otherId: item.id })}>{item.titolo} — {item.canti_con_accordi ? 'Con accordi' : 'Solo testo'} ({item.id.slice(0, 8)})</button>)}
+        </div>}
+        {usageError && <p className="mt-2 text-red-700" role="alert">{usageError}</p>}
+        {second && !usage && !usageError && <p className="mt-2" role="status">Conteggio libretti...</p>}
+        {second && usage && <SongComparison
+          left={{ label: 'Canto A', titolo: first.titolo, contenuto: first.canti_con_accordi?.contenuto ?? first.contenuto, chords: Boolean(first.canti_con_accordi), usage: usage[0] }}
+          right={{ label: 'Canto B', titolo: second.titolo, contenuto: second.canti_con_accordi?.contenuto ?? second.contenuto, chords: Boolean(second.canti_con_accordi), usage: usage[1] }}
+          leftAction={<button type="button" className={buttonStyle} disabled={saving} onClick={() => mergeSongs(first, second)}>Tieni questo ed elimina l'altro</button>}
+          rightAction={<button type="button" className={buttonStyle} disabled={saving} onClick={() => mergeSongs(second, first)}>Tieni questo ed elimina l'altro</button>} />}
+      </section>}
     </section>
   )
 }

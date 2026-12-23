@@ -1,12 +1,21 @@
 import { test } from 'node:test'
 import { deepStrictEqual, equal } from 'node:assert'
-import { chooseUnresolvedDuplicates, findDuplicateMatches, similarTitles } from './duplicates.js'
+import { chooseUnresolvedDuplicates, findDuplicateMatches, hasChords, similarTitles, titleSimilarity } from './duplicates.js'
 
 test('riconosce differenze di accenti, punteggiatura e piccoli errori', () => {
   equal(similarTitles('Città di pace', 'citta di pace!'), true)
   equal(similarTitles('Canto della pace', 'Canto della paze'), true)
   equal(similarTitles('Canto della pace', 'Gioia nel cuore'), false)
   equal(similarTitles('', ''), false)
+})
+
+test('mantiene distinti i record con lo stesso titolo e valuta le modifiche agli accordi', () => {
+  const first = { id: '1', titolo: 'Albero' }
+  const second = { id: '2', titolo: 'Albero' }
+  deepStrictEqual(findDuplicateMatches(['Albero'], [first, second])[0].archive, [first, second])
+  equal(hasChords([{ righe: [[{ tipo: 'testo', valore: 'Canto' }]] }]), false)
+  equal(hasChords([{ righe: [[{ tipo: 'accordo', valore: 'Do' }, { tipo: 'testo', valore: 'Canto' }]] }]), true)
+  equal(titleSimilarity('Canto della pace', 'Canto di pace') > titleSimilarity('Canto della pace', 'Notte stellata'), true)
 })
 
 test('distingue duplicati dell’archivio e del gruppo, anche con titoli identici', () => {

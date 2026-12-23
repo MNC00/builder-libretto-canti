@@ -77,6 +77,10 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
 - Per eliminare un canto scegliere **Elimina** e confermare: il canto e le
   sue versioni vengono rimossi definitivamente anche da tutti i libretti,
   inclusi quelli pubblicati; i canti rimanenti sono rinumerati.
+- In **Archivio canti**, **Confronta / Unisci** mostra suggerimenti, contenuti
+  e utilizzo nei libretti. Scegliere quale canto mantenere: i riferimenti
+  vengono trasferiti e i duplicati introdotti nella scaletta rimossi.
+  Applicare la migrazione `song_duplicate_management`.
 - In **Libretti**, scegliere **Nuovo libretto**, compilare entrambe le righe
   del titolo e cercare e selezionare più canti prima di usare **Aggiungi
   selezionati**. Scegliere **solo testi**, **musicisti** (solo canti con
@@ -107,9 +111,10 @@ arresto inatteso non sono recuperabili.
 3. Usare **Escludi canto** per saltare qualsiasi proposta errata; annullare
    la scelta con **Reincludi canto** o ritrovarla nel filtro **Canti esclusi**.
    I possibili duplicati indicano le corrispondenze nell'archivio e negli
-   altri canti proposti. Scegliere per ciascuno se importarlo come nuovo o
-   escluderlo; i pulsanti collettivi agiscono su tutti i duplicati senza
-   scelta, anche nascosti dai filtri, senza modificare le decisioni già prese.
+   altri canti proposti. Confrontare i canti e scegliere se sostituire quello
+   in archivio, mantenerlo o importare un nuovo canto. La sostituzione massiva
+   seleziona gli abbinamenti non ambigui da solo testo a con accordi, anche
+   nascosti dai filtri, e può modificare scelte precedenti.
    Selezionare **Importa Tutto** per salvare. Eventuali errori restano visibili
    e i canti non salvati possono essere riprovati.
 4. Scegliere **Termina e importa altri PDF** per chiudere la revisione e
