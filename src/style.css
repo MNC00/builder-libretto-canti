@@ -5,6 +5,23 @@ body {
   font-family: Arial, sans-serif;
 }
 
+.chord-cell {
+  display: inline-grid;
+  grid-template-rows: 1.1em auto;
+  vertical-align: bottom;
+}
+
+.chord-mark {
+  font-size: .8em;
+  font-style: normal;
+  line-height: 1.2;
+  white-space: pre;
+}
+
+.chord-lyrics {
+  white-space: pre;
+}
+
 @media screen {
   .song-editor .tiptap {
     min-height: 16rem;

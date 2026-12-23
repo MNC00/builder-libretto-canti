@@ -128,6 +128,8 @@ La ricerca e la dimensione del testo modificano solo la lettura digitale:
 stampa e PDF contengono sempre l'intero libretto.
 
 - **Scarica PDF** genera e scarica direttamente `libretto.pdf` nel browser.
+- **Scarica opuscolo A5** prepara fogli A4 orizzontali da stampare fronte-retro
+  con ribaltamento sul lato corto, piegare e raccogliere.
 - **Stampa Libretto** apre la finestra di stampa del browser. Selezionare A4
   verticale; per una copertina pulita disattivare intestazioni e piè di pagina
   aggiunti dal browser.

@@ -20,6 +20,7 @@ export function editorContentError(content, rawError = '') {
 
 export default function SongFields({ song, setSong }) {
   const [preview, setPreview] = useState(false)
+  const [chordPreview, setChordPreview] = useState(false)
   const [mode, setMode] = useState(song.rawDraft ? 'raw' : 'text')
   const [modeError, setModeError] = useState('')
   const error = editorContentError(song.contenuto)
@@ -79,6 +80,10 @@ export default function SongFields({ song, setSong }) {
           ))}
           {song.rawError && <p role="alert" className="text-red-700">{song.rawError} Correggi la bozza prima di cambiare vista o salvare.</p>}
           {modeError && <p role="alert" className="text-red-700">{modeError}</p>}
+          <button type="button" className="justify-self-start rounded border border-slate-400 px-3 py-1" aria-expanded={chordPreview} onClick={() => setChordPreview(!chordPreview)}>
+            {chordPreview ? 'Nascondi anteprima con accordi' : 'Anteprima con accordi'}
+          </button>
+          {chordPreview && <div className="rounded border border-slate-300 p-3"><SongContent content={song.contenuto} showChords /></div>}
           <button type="button" className="justify-self-start rounded border border-slate-400 px-3 py-1" aria-expanded={preview} onClick={() => setPreview(!preview)}>
             {preview ? 'Nascondi anteprima solo testo' : 'Anteprima solo testo'}
           </button>

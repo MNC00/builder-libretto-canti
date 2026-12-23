@@ -1,11 +1,7 @@
 import { PDFDocument } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
+import { chordSegments, parseChordLine } from './chordLine.js'
 
-const width = 595.276
-const height = 841.89
-const margin = 34.016
-const gap = 22.677
-const columnWidth = (width - 2 * margin - gap) / 2
 const fontSize = 10
 const lineHeight = 13.5
 
@@ -49,7 +45,15 @@ function wrap(parts, font, boldFont, maxWidth) {
   return lines
 }
 
-export async function generatePdf(model, fontBytes) {
+export async function generatePdf(model, fontBytes, format = 'a4') {
+  if (!['a4', 'booklet'].includes(format)) throw new Error('Formato PDF non valido.')
+  const booklet = format === 'booklet'
+  const width = booklet ? 841.89 / 2 : 595.276
+  const height = booklet ? 595.276 : 841.89
+  const margin = booklet ? 25.512 : 34.016
+  const gap = 22.677
+  const columns = booklet ? 1 : 2
+  const columnWidth = (width - 2 * margin - (columns - 1) * gap) / columns
   const document = await PDFDocument.create()
   document.registerFontkit(fontkit)
   const fonts = {
@@ -79,8 +83,8 @@ export async function generatePdf(model, fontBytes) {
     y = height - margin
   }
   function nextColumn() {
-    if (column === 0) {
-      column = 1
+    if (column + 1 < columns) {
+      column += 1
       y = height - margin
     } else {
       nextPage()
@@ -100,6 +104,45 @@ export async function generatePdf(model, fontBytes) {
     }
   }
 
+  function songLines(line, base, showChords) {
+    const { characters, chords } = parseChordLine(line)
+    if (!showChords || !chords.length) {
+      return wrap([{ text: characters.join(''), bold: false }], base, fonts.bold, columnWidth)
+        .map((parts) => ({ parts, height: lineHeight }))
+    }
+    const rows = [{ cells: [], height: lineHeight * 2 }]
+    let used = 0
+    for (const { text, chord } of chordSegments(characters, chords)) {
+      const chordWidth = fonts.bold.widthOfTextAtSize(chord, fontSize)
+      const chordSize = chordWidth > columnWidth ? fontSize * columnWidth / chordWidth : fontSize
+      const cellWidth = Math.max(base.widthOfTextAtSize(text, fontSize), Math.min(chordWidth, columnWidth))
+      if (used > 0 && used + cellWidth > columnWidth) {
+        rows.push({ cells: [], height: lineHeight * 2 })
+        used = 0
+      }
+      rows.at(-1).cells.push({ text, chord, chordSize, width: cellWidth, font: base })
+      used += cellWidth
+    }
+    return rows
+  }
+
+  function drawSongLines(lines) {
+    for (const line of lines) {
+      if (line.parts) {
+        drawWrapped([line.parts])
+        continue
+      }
+      ensure(line.height)
+      y -= line.height
+      let currentX = x()
+      for (const cell of line.cells) {
+        if (cell.chord) page.drawText(cell.chord, { x: currentX, y: y + lineHeight, size: cell.chordSize, font: fonts.bold })
+        if (cell.text) page.drawText(cell.text, { x: currentX, y, size: fontSize, font: cell.font })
+        currentX += cell.width
+      }
+    }
+  }
+
   if (model.songs.length) nextPage()
   for (const song of model.songs) {
     const title = wrap([{ text: `${song.number}. ${song.title.toLocaleUpperCase('it-IT')}`, bold: true }], fonts.bold, fonts.bold, columnWidth)
@@ -108,14 +151,10 @@ export async function generatePdf(model, fontBytes) {
     y -= 3
     for (const section of song.content) {
       const base = section.tipo === 'ritornello' ? fonts.bold : section.tipo === 'speciale' ? fonts.italic : fonts.normal
-      const emphasized = section.tipo === 'speciale' ? fonts.boldItalic : fonts.bold
-      const lines = section.righe.flatMap((line) => wrap(line.map((part) => ({
-        text: part.tipo === 'accordo' ? `[${part.valore}]` : part.valore,
-        bold: part.tipo === 'accordo',
-      })), base, emphasized, columnWidth))
-      const blockHeight = lines.length * lineHeight
+      const lines = section.righe.flatMap((line) => songLines(line, base, song.chords !== false))
+      const blockHeight = lines.reduce((total, line) => total + line.height, 0)
       if (blockHeight <= height - 2 * margin && y - blockHeight < margin) nextColumn()
-      drawWrapped(lines)
+      drawSongLines(lines)
       y -= 8
     }
     y -= 5
@@ -139,5 +178,17 @@ export async function generatePdf(model, fontBytes) {
       }
     }
   }
-  return document.save()
+  if (!booklet) return document.save()
+
+  const imposed = await PDFDocument.create()
+  const pages = await imposed.embedPdf(await document.save(), Array.from({ length: document.getPageCount() }, (_, index) => index))
+  const totalPages = Math.ceil(pages.length / 4) * 4
+  for (let first = 0, last = totalPages - 1; first < last; first += 2, last -= 2) {
+    for (const [left, right] of [[last, first], [first + 1, last - 1]]) {
+      const sheet = imposed.addPage([width * 2, height])
+      if (pages[left]) sheet.drawPage(pages[left], { x: 0, y: 0, width, height })
+      if (pages[right]) sheet.drawPage(pages[right], { x: width, y: 0, width, height })
+    }
+  }
+  return imposed.save()
 }

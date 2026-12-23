@@ -121,12 +121,12 @@ function Reader({ id }) {
   }
   const entries = [...booklet.libretto_canti].sort((a, b) => a.posizione - b.posizione)
   const matches = entries.filter((entry) => entry.canti_solo_testo.titolo.toLocaleLowerCase('it-IT').includes(search.toLocaleLowerCase('it-IT')))
-  async function exportPdf() {
+  async function exportPdf(format) {
     setExportError('')
     setExporting(true)
     try {
       const { downloadPdf } = await import('./downloadPdf')
-      await downloadPdf(printModel)
+      await downloadPdf(printModel, format)
     } catch (failure) {
       setExportError(`Impossibile generare il PDF: ${failure.message}`)
     } finally {
@@ -149,7 +149,8 @@ function Reader({ id }) {
           <label className="flex items-center gap-2"><input type="checkbox" checked={showChords} onChange={(event) => setShowChords(event.target.checked)} />Mostra accordi</label>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="primary-button" onClick={exportPdf} disabled={exporting}>{exporting ? 'Generazione PDF...' : 'Scarica PDF'}</button>
+          <button type="button" className="primary-button" onClick={() => exportPdf('a4')} disabled={exporting}>{exporting ? 'Generazione PDF...' : 'Scarica PDF'}</button>
+          <button type="button" className={button} onClick={() => exportPdf('booklet')} disabled={exporting}>Scarica opuscolo A5</button>
           <button type="button" className={button} onClick={() => window.print()}>Stampa libretto</button>
         </div>
       </div>

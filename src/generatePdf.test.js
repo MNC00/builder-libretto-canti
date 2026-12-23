@@ -36,7 +36,7 @@ test('genera PDF A4 con copertina, strofe indivise, accenti e indice finale', as
   assert.match(pages.at(-1).map((item) => item.str).join(' '), /INDICE ALFABETICO/)
   const allText = pages.flat().map((item) => item.str).join(' ')
   assert.match(allText, /Città di pace/)
-  assert.match(allText, /\[Do\]/)
+  assert.match(allText, /\bDo\b/)
   assert.ok(allText.indexOf('1. CANTO 35') < allText.indexOf('2. CANTO 34'))
   const indexText = pages.slice(1).map((items) => items.map((item) => item.str).join(' ')).join(' ')
   assert.ok(indexText.lastIndexOf('CANTO 01') < indexText.lastIndexOf('CANTO 35'))
