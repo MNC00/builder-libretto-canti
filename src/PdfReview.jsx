@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
-import { chooseUnresolvedDuplicates, findDuplicateMatches, hasChords, hasDuplicate } from './duplicates'
+import { chooseUnresolvedDuplicates, findDuplicateMatches, formatDuplicateScores, hasChords, hasDuplicate } from './duplicates'
 import { reviewNeedsRecovery, toggleExclusion, updateReviewedSong } from './pdfReviewState'
 import SongFields, { editorContentError } from './SongFields'
 import { fetchAllPages } from './catalog'
@@ -30,8 +30,8 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
   const [expanded, setExpanded] = useState(() => new Set())
   const [comparing, setComparing] = useState(() => new Set())
   const [progress, setProgress] = useState(null)
-  const titleKey = JSON.stringify(candidates.map((candidate) => candidate.song.titolo))
-  const duplicates = useMemo(() => findDuplicateMatches(JSON.parse(titleKey), archive), [titleKey, archive])
+  const songKey = JSON.stringify(candidates.map(({ song }) => ({ titolo: song.titolo, contenuto: song.contenuto })))
+  const duplicates = useMemo(() => findDuplicateMatches(JSON.parse(songKey), archive), [songKey, archive])
   const unresolved = candidates.filter((candidate, index) => candidate.status !== 'saved' && !candidate.choice && hasDuplicate(duplicates[index])).length
   const duplicateCount = duplicates.filter(hasDuplicate).length
   const savedCount = candidates.filter((candidate) => candidate.status === 'saved').length
@@ -66,10 +66,10 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
     setCandidates((previous) => {
       let changed = false
       const next = previous.map((candidate, index) => {
-        const eligible = duplicates[index].archive.filter((item) => !item.canti_con_accordi)
+        const eligible = duplicates[index].archive.filter(({ song }) => !song.canti_con_accordi)
         if (candidate.status !== 'saved' && !candidate.choice && hasChords(candidate.song.contenuto) && eligible.length === 1 && duplicates[index].archive.length === 1) {
           changed = true
-          return { ...candidate, choice: 'replace', targetId: eligible[0].id }
+          return { ...candidate, choice: 'replace', targetId: eligible[0].song.id }
         }
         return candidate
       })
@@ -105,7 +105,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
     try {
       const latestArchive = await getArchive()
       setArchive(latestArchive)
-      const latestDuplicates = findDuplicateMatches(candidates.map((candidate) => candidate.song.titolo), latestArchive)
+      const latestDuplicates = findDuplicateMatches(candidates.map((candidate) => candidate.song), latestArchive)
       const incomplete = candidates.some((candidate, index) =>
         candidate.status !== 'saved' && hasDuplicate(latestDuplicates[index]) && !candidate.choice,
       )
@@ -128,7 +128,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
           update(index, (item) => ({ ...item, status: 'excluded', error: '' }))
           continue
         }
-        if (candidate.choice === 'replace' && !latestDuplicates[index].archive.some((item) => item.id === candidate.targetId)) {
+        if (candidate.choice === 'replace' && !latestDuplicates[index].archive.some(({ song }) => song.id === candidate.targetId)) {
           failed = true
           update(index, (item) => ({ ...item, choice: '', targetId: '', status: 'error', error: 'Il canto selezionato non è più disponibile. Scegli nuovamente.' }))
           continue
@@ -200,9 +200,9 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
         <p className="mt-1 text-sm">Si applicano a tutti i canti proposti, anche se nascosti dai filtri. Le scelte già fatte non cambiano.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className={button} disabled={!ready || busy} onClick={() => setCandidates((previous) => previous.map((item, index) => {
-            const eligible = duplicates[index].archive.filter((entry) => !entry.canti_con_accordi)
-            return item.status !== 'saved' && hasChords(item.song.contenuto) && eligible.length === 1
-              ? { ...item, requestId: item.status === 'error' && (item.choice !== 'replace' || item.targetId !== eligible[0].id) ? crypto.randomUUID() : item.requestId, choice: 'replace', targetId: eligible[0].id, status: 'pending', error: '' } : item
+            const eligible = duplicates[index].archive.filter(({ song }) => !song.canti_con_accordi)
+            return item.status !== 'saved' && hasChords(item.song.contenuto) && eligible.length === 1 && duplicates[index].archive.length === 1
+              ? { ...item, requestId: item.status === 'error' && (item.choice !== 'replace' || item.targetId !== eligible[0].song.id) ? crypto.randomUUID() : item.requestId, choice: 'replace', targetId: eligible[0].song.id, status: 'pending', error: '' } : item
           }))}>Sostituisci tutti con versione accordi</button>
           <button type="button" className={button} disabled={!ready || busy || !unresolved} onClick={() => setCandidates((previous) => chooseUnresolvedDuplicates(previous, duplicates, 'exclude'))}>Escludi duplicati senza scelta</button>
           <button type="button" className={button} disabled={!ready || busy || !unresolved} onClick={() => setCandidates((previous) => chooseUnresolvedDuplicates(previous, duplicates, 'include'))}>Importa duplicati senza scelta</button>
@@ -219,7 +219,8 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h5 className="font-semibold">{index + 1}. {candidate.song.titolo || 'Senza titolo'}</h5>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  {hasDuplicate(duplicate) && <span className="rounded bg-amber-200 px-2 py-1 font-semibold">Possibile duplicato</span>}
+                  {duplicate.archive.map((match) => <span key={match.song.id} className="rounded bg-amber-200 px-2 py-1 font-semibold">Possibile duplicato: {match.song.titolo} — {formatDuplicateScores(match)}</span>)}
+                  {duplicate.batch.map((match) => <span key={`batch-${match.index}`} className="rounded bg-amber-200 px-2 py-1 font-semibold">Possibile duplicato: {match.index + 1}. {candidates[match.index].song.titolo} — {formatDuplicateScores(match)}</span>)}
                   {candidate.status === 'saved' && <span className="rounded bg-green-100 px-2 py-1">Importato</span>}
                   {candidate.choice === 'exclude' && candidate.status !== 'saved' && <span className="rounded bg-slate-200 px-2 py-1">Escluso</span>}
                   {candidate.status === 'error' && <span className="rounded bg-red-100 px-2 py-1">Da correggere</span>}
@@ -236,12 +237,12 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
               </div>
               {(hasDuplicate(duplicate) || candidate.choice === 'include') && (
                 <div className="mt-3 text-sm">
-                  {duplicate.archive.length > 0 && <p>Simile nell'archivio: {duplicate.archive.map((item) => item.titolo).join(', ')}</p>}
-                  {duplicate.batch.length > 0 && <p>Simile tra i canti proposti: {duplicate.batch.map((other) => `${other + 1}. ${candidates[other].song.titolo}`).join(', ')}</p>}
+                  {duplicate.archive.length > 0 && <p>Simile nell'archivio: {duplicate.archive.map(({ song }) => song.titolo).join(', ')}</p>}
+                  {duplicate.batch.length > 0 && <p>Simile tra i canti proposti: {duplicate.batch.map(({ index: other }) => `${other + 1}. ${candidates[other].song.titolo}`).join(', ')}</p>}
                   {!hasDuplicate(duplicate) && <p>Questo canto non risulta più simile a un altro. Puoi cambiare la scelta precedente.</p>}
                   {candidate.status !== 'saved' && (
                     <label className="mt-2 grid max-w-sm gap-1 font-medium">Scelta per {candidate.song.titolo}
-                      <select className="rounded border border-slate-400 bg-white px-3 py-2 font-normal" disabled={busy} value={candidate.choice} onChange={(event) => update(index, (item) => ({ ...item, choice: event.target.value, targetId: item.targetId || (duplicate.archive.length === 1 ? duplicate.archive[0].id : ''), status: 'pending', error: '' }))}>
+                      <select className="rounded border border-slate-400 bg-white px-3 py-2 font-normal" disabled={busy} value={candidate.choice} onChange={(event) => update(index, (item) => ({ ...item, choice: event.target.value, targetId: item.targetId || (duplicate.archive.length === 1 ? duplicate.archive[0].song.id : ''), status: 'pending', error: '' }))}>
                         <option value="">Scegli un'azione</option>
                         {duplicate.archive.length > 0 && <option value="replace">Sostituisci esistente</option>}
                         <option value="include">Importa come nuovo canto</option>
@@ -253,11 +254,11 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
                     <label className="mt-2 grid max-w-sm gap-1 font-medium">Canto in archivio da confrontare o sostituire
                       <select className="rounded border border-slate-400 bg-white px-3 py-2 font-normal" disabled={busy || candidate.status === 'saved'} value={candidate.targetId || ''} onChange={(event) => update(index, (item) => ({ ...item, targetId: event.target.value, status: 'pending', error: '' }))}>
                         <option value="">Seleziona un canto</option>
-                        {duplicate.archive.map((item) => <option key={item.id} value={item.id}>{item.titolo} — {item.canti_con_accordi ? 'Con accordi' : 'Solo testo'} ({item.id.slice(0, 8)})</option>)}
+                        {duplicate.archive.map(({ song }) => <option key={song.id} value={song.id}>{song.titolo} — {song.canti_con_accordi ? 'Con accordi' : 'Solo testo'} ({song.id.slice(0, 8)})</option>)}
                       </select>
                     </label>
                     <button type="button" className={`${button} mt-2`} onClick={() => {
-                      if (!candidate.targetId && duplicate.archive.length === 1) update(index, (item) => ({ ...item, targetId: duplicate.archive[0].id }))
+                      if (!candidate.targetId && duplicate.archive.length === 1) update(index, (item) => ({ ...item, targetId: duplicate.archive[0].song.id }))
                       setComparing((previous) => {
                         const next = new Set(previous)
                         if (next.has(index)) next.delete(index); else next.add(index)
@@ -265,10 +266,11 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
                       })
                     }}>Confronta</button>
                     {comparing.has(index) && (() => {
-                      const existing = duplicate.archive.find((item) => item.id === candidate.targetId)
-                      return existing ? <SongComparison
+                      const match = duplicate.archive.find(({ song }) => song.id === candidate.targetId)
+                      const existing = match?.song
+                      return existing ? <><p className="mt-2 font-semibold">Somiglianza: {formatDuplicateScores(match)}</p><SongComparison
                         left={{ label: 'In archivio', titolo: existing.titolo, contenuto: existing.canti_con_accordi?.contenuto ?? existing.contenuto, chords: Boolean(existing.canti_con_accordi) }}
-                        right={{ label: 'Nuovo importato', titolo: candidate.song.titolo, contenuto: candidate.song.contenuto, chords: hasChords(candidate.song.contenuto) }} />
+                        right={{ label: 'Nuovo importato', titolo: candidate.song.titolo, contenuto: candidate.song.contenuto, chords: hasChords(candidate.song.contenuto) }} /></>
                         : <p className="mt-2">Seleziona il canto da confrontare.</p>
                     })()}
                   </>}

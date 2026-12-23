@@ -122,8 +122,10 @@ arresto inatteso non sono recuperabili.
 3. Usare **Escludi canto** per saltare qualsiasi proposta errata; annullare
    la scelta con **Reincludi canto** o ritrovarla nel filtro **Canti esclusi**.
    I possibili duplicati indicano le corrispondenze nell'archivio e negli
-   altri canti proposti. Confrontare i canti e scegliere se sostituire quello
-   in archivio, mantenerlo o importare un nuovo canto. La sostituzione massiva
+   altri canti proposti: sono segnalate somiglianze dal 70% nel titolo o dal
+   90% nel testo, dopo la normalizzazione di accordi, numerazione e punteggiatura.
+   Confrontare i canti e scegliere se sostituire quello in archivio, mantenerlo
+   o importare un nuovo canto. La sostituzione massiva
    seleziona gli abbinamenti non ambigui da solo testo a con accordi, anche
    nascosti dai filtri, e può modificare scelte precedenti.
    Selezionare **Importa Tutto** per salvare. Eventuali errori restano visibili

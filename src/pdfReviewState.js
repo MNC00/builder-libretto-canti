@@ -9,10 +9,12 @@ export function toggleExclusion(candidate) {
 
 export function updateReviewedSong(candidate, change) {
   const song = typeof change === 'function' ? change(candidate.song) : change
+  const changed = song.titolo !== candidate.song.titolo || song.contenuto !== candidate.song.contenuto
   return {
     ...candidate,
     song,
-    choice: song.titolo !== candidate.song.titolo && candidate.choice !== 'exclude' ? '' : candidate.choice,
+    choice: changed && candidate.choice !== 'exclude' ? '' : candidate.choice,
+    targetId: changed ? '' : candidate.targetId,
     status: 'pending',
     error: '',
   }

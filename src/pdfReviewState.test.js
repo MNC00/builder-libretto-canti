@@ -26,3 +26,10 @@ test('le modifiche al titolo mantengono l’esclusione ma azzerano la scelta di 
   equal(updateReviewedSong(candidate, change).choice, 'exclude')
   equal(updateReviewedSong({ ...candidate, choice: 'include' }, change).choice, '')
 })
+
+test('una modifica al testo richiede di riconsiderare la sostituzione', () => {
+  const candidate = { song: { titolo: 'Canto', contenuto: [] }, choice: 'replace', targetId: '1', status: 'pending', error: '' }
+  const updated = updateReviewedSong(candidate, (song) => ({ ...song, contenuto: [{}] }))
+  equal(updated.choice, '')
+  equal(updated.targetId, '')
+})
