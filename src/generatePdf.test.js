@@ -81,3 +81,70 @@ test('conserva righe molto lunghe e strofe più alte di una colonna', async () =
   assert.match(text, /INDICE ALFABETICO/)
   await loading.destroy()
 })
+
+test('impone opuscolo A5 con bianchi prima dell’indice anche multipagina', async () => {
+  for (const indexLength of [1, 150]) {
+    const song = { id: 'one', number: 1, title: 'Canto unico', content: [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'Testo unico' }]] }] }
+    const index = Array.from({ length: indexLength }, (_, index) => ({ number: index + 1, title: `Indice numero ${String(index + 1).padStart(3, '0')}` }))
+    const bytes = await generatePdf({ heading: '', title1: 'Copertina unica', title2: '', group: '', songs: [song], index }, await fonts(), 'booklet')
+    const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
+    const document = await loading.promise
+    const total = document.numPages * 2
+    assert.equal(total % 4, 0)
+    const logical = Array(total).fill('')
+    for (let sheet = 0; sheet < document.numPages / 2; sheet += 1) {
+      const positions = [[total - 1 - sheet * 2, sheet * 2], [sheet * 2 + 1, total - 2 - sheet * 2]]
+      for (let side = 0; side < 2; side += 1) {
+        const page = await document.getPage(sheet * 2 + side + 1)
+        assert.ok(Math.abs(page.view[2] - 841.89) < 1)
+        assert.ok(Math.abs(page.view[3] - 595.276) < 1)
+        for (const item of (await page.getTextContent()).items) {
+          const half = item.transform[4] < 841.89 / 2 ? 0 : 1
+          logical[positions[side][half]] += `${item.str} `
+        }
+      }
+    }
+    assert.match(logical[0], /Copertina unica/)
+    assert.match(logical[1], /Testo unico/)
+    const indexStart = logical.findIndex((text) => text.includes('INDICE ALFABETICO'))
+    assert.ok(indexStart > 1)
+    assert.ok(logical.slice(2, indexStart).every((text) => !text.trim()))
+    assert.match(logical.at(-1), new RegExp(`INDICE NUMERO ${String(indexLength).padStart(3, '0')}`))
+    if (indexLength > 1) assert.ok(indexStart < total - 1)
+    await loading.destroy()
+  }
+})
+
+test('mantiene una strofa A5 sovradimensionata unita con accordi e grassetto', async () => {
+  const song = {
+    id: 'one', number: 1, title: 'Canto lungo', chords: true,
+    content: [
+      { tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'Verso normale' }]] },
+      { tipo: 'ritornello', righe: Array.from({ length: 80 }, (_, index) => [{ tipo: 'testo', valore: `[Do]Voce ${String(index + 1).padStart(3, '0')}` }]) },
+    ],
+  }
+  const bytes = await generatePdf({ heading: '', title1: 'Titolo', title2: '', group: '', songs: [song], index: [song] }, await fonts(), 'booklet')
+  const loading = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true })
+  const document = await loading.promise
+  const voices = []
+  let normal
+  for (let number = 1; number <= document.numPages; number += 1) {
+    const items = (await (await document.getPage(number)).getTextContent()).items
+    for (const item of items) {
+      if (item.str.includes('Verso normale')) normal = item
+      if (/Voce \d{3}/u.test(item.str)) voices.push({ ...item, page: number, half: item.transform[4] < 841.89 / 2 ? 0 : 1 })
+    }
+    const chord = items.find((item) => item.str === 'Do')
+    const lyric = items.find((item) => item.str.includes('Voce 001'))
+    if (lyric) {
+      assert.ok(chord)
+      assert.equal(Math.round(chord.transform[4]), Math.round(lyric.transform[4]))
+      assert.ok(chord.transform[5] > lyric.transform[5])
+    }
+  }
+  assert.equal(voices.length, 80)
+  assert.ok(voices.every((item) => item.page === voices[0].page && item.half === voices[0].half && item.transform[5] >= 25))
+  assert.ok(normal)
+  assert.notEqual(normal.fontName, voices[0].fontName)
+  await loading.destroy()
+})

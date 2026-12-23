@@ -87,7 +87,7 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
       column += 1
       y = height - margin
     } else {
-      nextPage()
+          nextPage()
     }
   }
   function x() { return margin + column * (columnWidth + gap) }
@@ -126,19 +126,22 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
     return rows
   }
 
-  function drawSongLines(lines) {
+  function drawSongLines(lines, scale = 1) {
     for (const line of lines) {
-      if (line.parts) {
-        drawWrapped([line.parts])
-        continue
-      }
-      ensure(line.height)
-      y -= line.height
+      if (!booklet) ensure(line.height)
+      y -= line.height * scale
       let currentX = x()
-      for (const cell of line.cells) {
-        if (cell.chord) page.drawText(cell.chord, { x: currentX, y: y + lineHeight, size: cell.chordSize, font: fonts.bold })
-        if (cell.text) page.drawText(cell.text, { x: currentX, y, size: fontSize, font: cell.font })
-        currentX += cell.width
+      if (line.parts) {
+        for (const part of line.parts) {
+          page.drawText(part.text, { x: currentX, y, size: fontSize * scale, font: part.font })
+          currentX += part.width * scale
+        }
+      } else {
+        for (const cell of line.cells) {
+          if (cell.chord) page.drawText(cell.chord, { x: currentX, y: y + lineHeight * scale, size: cell.chordSize * scale, font: fonts.bold })
+          if (cell.text) page.drawText(cell.text, { x: currentX, y, size: fontSize * scale, font: cell.font })
+          currentX += cell.width * scale
+        }
       }
     }
   }
@@ -153,13 +156,16 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
       const base = section.tipo === 'ritornello' ? fonts.bold : section.tipo === 'speciale' ? fonts.italic : fonts.normal
       const lines = section.righe.flatMap((line) => songLines(line, base, song.chords !== false))
       const blockHeight = lines.reduce((total, line) => total + line.height, 0)
-      if (blockHeight <= height - 2 * margin && y - blockHeight < margin) nextColumn()
-      drawSongLines(lines)
+      const scale = booklet && blockHeight > height - 2 * margin ? (height - 2 * margin) / blockHeight : 1
+      const scaledHeight = blockHeight * scale
+      if ((booklet || blockHeight <= height - 2 * margin) && y - scaledHeight < margin) nextColumn()
+      drawSongLines(lines, scale)
       y -= 8
     }
     y -= 5
   }
 
+  const indexStart = document.getPageCount()
   nextPage()
   page.drawText('INDICE ALFABETICO', { x: margin, y: y - lineHeight, size: fontSize, font: fonts.bold })
   y -= lineHeight + 8
@@ -181,8 +187,13 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
   if (!booklet) return document.save()
 
   const imposed = await PDFDocument.create()
-  const pages = await imposed.embedPdf(await document.save(), Array.from({ length: document.getPageCount() }, (_, index) => index))
-  const totalPages = Math.ceil(pages.length / 4) * 4
+  const logicalPages = await imposed.embedPdf(await document.save(), Array.from({ length: document.getPageCount() }, (_, index) => index))
+  const totalPages = Math.ceil(logicalPages.length / 4) * 4
+  const pages = [
+    ...logicalPages.slice(0, indexStart),
+    ...Array(totalPages - logicalPages.length).fill(null),
+    ...logicalPages.slice(indexStart),
+  ]
   for (let first = 0, last = totalPages - 1; first < last; first += 2, last -= 2) {
     for (const [left, right] of [[last, first], [first + 1, last - 1]]) {
       const sheet = imposed.addPage([width * 2, height])

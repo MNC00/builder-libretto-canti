@@ -127,12 +127,13 @@ accordi delle versioni selezionate sono presenti anche nella stampa e nel PDF.
 La ricerca e la dimensione del testo modificano solo la lettura digitale:
 stampa e PDF contengono sempre l'intero libretto.
 
-- **Scarica PDF** genera e scarica direttamente `libretto.pdf` nel browser.
-- **Scarica opuscolo A5** prepara fogli A4 orizzontali da stampare fronte-retro
-  con ribaltamento sul lato corto, piegare e raccogliere.
-- **Stampa Libretto** apre la finestra di stampa del browser. Selezionare A4
-  verticale; per una copertina pulita disattivare intestazioni e piè di pagina
-  aggiunti dal browser.
+- **Stampa / Scarica PDF** apre la scelta fra standard A4 verticale e opuscolo.
+- **Scarica PDF** salva il formato scelto. L'opuscolo usa fogli A4 orizzontali:
+  stampare fronte-retro lato corto, piegare e spillare al centro.
+- **Stampa libretto** apre la stampa del browser per il formato standard oppure
+  il PDF dell'opuscolo nel visualizzatore, da cui avviare la stampa. Consentire
+  i popup se necessario; per la copertina standard disattivare intestazioni e
+  piè di pagina aggiunti dal browser.
 
 Entrambi includono copertina, canti e indice alfabetico finale. Impaginazione e
 numero di pagine possono variare leggermente fra browser e PDF scaricato.

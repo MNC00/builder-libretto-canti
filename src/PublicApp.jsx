@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import SongContent from './SongContent'
 import PrintBooklet from './PrintBooklet'
+import ExportControls from './ExportControls'
 import { createBookletModel } from './bookletModel'
 import { fetchAllPages, matchesTitle } from './catalog'
 
@@ -94,6 +95,8 @@ function Reader({ id }) {
   const [showChords, setShowChords] = useState(true)
   const [exportError, setExportError] = useState('')
   const [exporting, setExporting] = useState(false)
+  const [exportOptions, setExportOptions] = useState(false)
+  const [exportFormat, setExportFormat] = useState('a4')
 
   useEffect(() => {
     let active = true
@@ -121,13 +124,28 @@ function Reader({ id }) {
   }
   const entries = [...booklet.libretto_canti].sort((a, b) => a.posizione - b.posizione)
   const matches = entries.filter((entry) => entry.canti_solo_testo.titolo.toLocaleLowerCase('it-IT').includes(search.toLocaleLowerCase('it-IT')))
-  async function exportPdf(format) {
+  async function exportPdf(action) {
     setExportError('')
+    if (action === 'print' && exportFormat === 'a4') {
+      window.print()
+      return
+    }
+    let target
+    if (action === 'print') {
+      target = window.open('', '_blank')
+      if (!target) {
+        setExportError('Impossibile aprire la finestra di stampa. Consenti i popup oppure scarica il PDF.')
+        return
+      }
+      target.opener = null
+    }
     setExporting(true)
     try {
-      const { downloadPdf } = await import('./downloadPdf')
-      await downloadPdf(printModel, format)
+      const { downloadPdf, openPdf } = await import('./downloadPdf')
+      if (target) await openPdf(printModel, exportFormat, target)
+      else await downloadPdf(printModel, exportFormat)
     } catch (failure) {
+      if (target && !target.closed) target.close()
       setExportError(`Impossibile generare il PDF: ${failure.message}`)
     } finally {
       setExporting(false)
@@ -148,11 +166,7 @@ function Reader({ id }) {
           <button type="button" className={button} onClick={() => setFontSize((value) => Math.min(28, value + 2))} aria-label="Aumenta dimensione testo">A+</button>
           <label className="flex items-center gap-2"><input type="checkbox" checked={showChords} onChange={(event) => setShowChords(event.target.checked)} />Mostra accordi</label>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="primary-button" onClick={() => exportPdf('a4')} disabled={exporting}>{exporting ? 'Generazione PDF...' : 'Scarica PDF'}</button>
-          <button type="button" className={button} onClick={() => exportPdf('booklet')} disabled={exporting}>Scarica opuscolo A5</button>
-          <button type="button" className={button} onClick={() => window.print()}>Stampa libretto</button>
-        </div>
+        <ExportControls open={exportOptions} onToggle={() => setExportOptions(!exportOptions)} format={exportFormat} onFormat={setExportFormat} onExport={exportPdf} exporting={exporting} />
       </div>
       {exportError && <p className="mt-3 text-red-700" role="alert">{exportError}</p>}
       {matches.length === 0 && <p className="mt-4">Nessun canto corrisponde alla ricerca.</p>}
