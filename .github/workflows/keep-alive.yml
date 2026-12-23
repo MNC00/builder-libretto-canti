@@ -1,0 +1,36 @@
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '0 3 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Leggi una tabella pubblica Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_ANON_KEY" ]]; then
+            echo "Configurare i secrets SUPABASE_URL e SUPABASE_ANON_KEY." >&2
+            exit 1
+          fi
+          if ! status=$(curl --silent --show-error --fail --max-time 30 \
+            --output /dev/null --write-out '%{http_code}' \
+            --header "apikey: $SUPABASE_ANON_KEY" \
+            --header "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "${SUPABASE_URL%/}/rest/v1/canti_solo_testo?select=id&limit=1"); then
+            echo "Richiesta Supabase non riuscita." >&2
+            exit 1
+          fi
+          case "$status" in
+            2??) echo "Lettura Supabase riuscita (HTTP $status)." ;;
+            *) echo "Risposta Supabase non valida (HTTP $status)." >&2; exit 1 ;;
+          esac

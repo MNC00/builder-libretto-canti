@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  Archivio canti e libretti open-source, accessibile e utilizzabile senza costi entro i limiti dei servizi gratuiti.
+  Stack: React, Vite, Tailwind CSS, pdfjs-dist nel browser e Supabase Free.
+  Interfaccia e documentazione in italiano.
+rules:
+  proposal:
+    - Sii conciso e indica esplicitamente cosa resta fuori ambito.
+  design:
+    - Descrivi decisioni, sicurezza, limiti dei servizi e compromessi.
+  specs:
+    - Scrivi requisiti verificabili e scenari essenziali.
+  tasks:
+    - Organizza attività concrete e verificabili per dipendenza.

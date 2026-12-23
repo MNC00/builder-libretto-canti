@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+}
+
+#print-root {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  #root {
+    display: none;
+  }
+  #print-root {
+    display: block;
+    color: #000;
+    background: #fff;
+    font: 10pt/1.35 Arial, sans-serif;
+  }
+  .print-cover {
+    height: 273mm;
+    position: relative;
+    text-align: center;
+    break-after: page;
+  }
+  .print-cover-heading, .print-cover-group {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  .print-cover-heading { top: 0; }
+  .print-cover-group { bottom: 0; }
+  .print-cover-title {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    transform: translateY(-50%);
+    font-size: 24pt;
+    font-weight: bold;
+  }
+  .print-cover-title span { display: block; }
+  .print-songs {
+    column-count: 2;
+    column-gap: 8mm;
+    column-fill: auto;
+    break-after: page;
+  }
+  .print-songs h2, .print-index h2 {
+    font-size: 10pt;
+    font-weight: bold;
+    break-after: avoid;
+  }
+  .print-songs h2 { margin: 0 0 3mm; }
+  .print-songs .song-section {
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+  }
+  .print-songs article { margin-bottom: 5mm; }
+  .print-index-columns { column-count: 2; column-gap: 8mm; }
+  .print-index-item {
+    display: flex;
+    gap: 3mm;
+    break-inside: avoid;
+    overflow-wrap: anywhere;
+  }
+  .print-index-item strong { min-width: 7mm; }
+}

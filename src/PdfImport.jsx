@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import { detectSongs } from './pdfSongs'
+import PdfReview from './PdfReview'
+
+export default function PdfImport({ onSaved }) {
+  const [results, setResults] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [revision, setRevision] = useState(0)
+
+  async function importFiles(files) {
+    if (busy || importing || files.length === 0) return
+    if (results.length > 0 && !window.confirm('Sostituire la revisione corrente? Le modifiche non importate andranno perse.')) return
+    setBusy(true)
+    try {
+      const next = []
+      for (const file of files) {
+        try {
+          if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('Seleziona un file PDF.')
+          const { extractPdf } = await import('./pdfExtractor')
+          const pages = await extractPdf(file)
+          next.push({ name: file.name, pages, songs: detectSongs(pages, file.name) })
+        } catch (error) {
+          next.push({ name: file.name, error: error.message })
+        }
+      }
+      setResults(next)
+      setRevision((value) => value + 1)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function drop(event) {
+    event.preventDefault()
+    importFiles(Array.from(event.dataTransfer.files))
+  }
+
+  return (
+    <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="pdf-title">
+      <h3 id="pdf-title" className="text-xl font-semibold">Importa da PDF</h3>
+      <p className="mt-2 text-slate-600">L'estrazione avviene nel browser. I PDF scansionati senza testo non sono supportati.</p>
+      <div className="mt-4 rounded border-2 border-dashed border-slate-400 p-4" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
+        <label className="grid gap-2">
+          Trascina qui uno o più PDF oppure selezionali
+          <input type="file" accept=".pdf,application/pdf" multiple disabled={busy || importing} onChange={(event) => { importFiles(Array.from(event.target.files)); event.target.value = '' }} />
+        </label>
+      </div>
+      {busy && <p className="mt-3" role="status">Estrazione in corso...</p>}
+      <ul className="mt-3 grid gap-3">
+        {results.map((result, index) => (
+          <li className="rounded border border-slate-200 p-3" key={`${result.name}-${index}`}>
+            <h4 className="font-semibold">{result.name}</h4>
+            {result.error && <p className="text-red-700" role="alert">Estrazione non riuscita: {result.error}</p>}
+            {result.songs?.length > 0 && (
+              <ul className="mt-2 list-inside list-disc">
+                {result.songs.map((song, songIndex) => <li key={songIndex}>{song.titolo} — {song.accordi ? 'possibili accordi' : 'solo testo'}</li>)}
+              </ul>
+            )}
+            {result.pages?.map((page) => (
+              <div className="mt-2" key={page.number}>
+                {page.error && <p className="text-red-700" role="alert">Pagina {page.number}: {page.error}</p>}
+                {!page.error && page.lines.every((value) => !value.trim()) && <p role="alert">Pagina {page.number}: nessun testo estraibile.</p>}
+                {!page.error && page.lines.some((value) => value.trim()) && (
+                  <details>
+                    <summary>Pagina {page.number}: testo estratto</summary>
+                    <pre className="mt-2 overflow-auto whitespace-pre-wrap">{page.lines.join('\n')}</pre>
+                  </details>
+                )}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {results.some((result) => result.songs?.length > 0) && (
+        <PdfReview key={revision} songs={results.flatMap((result) => result.songs ?? [])} onSaved={onSaved} onBusyChange={setImporting} />
+      )}
+    </section>
+  )
+}
