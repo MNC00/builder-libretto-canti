@@ -103,6 +103,7 @@ function Reader({ id }) {
   const [showChords, setShowChords] = useState(true)
   const [transpose, setTranspose] = useState(0)
   const [stage, setStage] = useState(false)
+  const [stageDark, setStageDark] = useState(false)
   const [scrollSpeed, setScrollSpeed] = useState(0)
   const [exportError, setExportError] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -189,7 +190,7 @@ function Reader({ id }) {
     }
   }
   return (
-    <section className={`workspace-section ${stage ? 'stage-mode' : ''}`}>
+    <section className={`workspace-section ${stage ? 'stage-mode' : ''} ${stage && stageDark ? 'stage-mode-dark' : ''}`}>
       <a href="#" className="back-link">← Torna ai libretti</a>
       <header className="reader-heading">
         <p className="section-kicker">{booklet.intestazione || 'Libretto'}</p>
@@ -210,8 +211,14 @@ function Reader({ id }) {
           </div>
           <label className="flex items-center gap-2"><input type="checkbox" checked={stage} onChange={(event) => {
             setStage(event.target.checked)
-            if (!event.target.checked) setScrollSpeed(0)
+            if (!event.target.checked) {
+              setScrollSpeed(0)
+              setStageDark(false)
+            }
           }} />Modalità Leggio</label>
+          {stage && <button type="button" className={button} aria-label="Tema scuro" aria-pressed={stageDark} onClick={() => setStageDark((dark) => !dark)}>
+            Tema: {stageDark ? 'Scuro' : 'Chiaro'}
+          </button>}
           {stage && <label className="grid gap-1 text-sm">Velocità scorrimento: {scrollSpeed}
             <input type="range" min="0" max="120" step="5" value={scrollSpeed} onChange={(event) => setScrollSpeed(Number(event.target.value))} />
           </label>}

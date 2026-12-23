@@ -148,8 +148,9 @@ accordi delle versioni selezionate sono presenti anche nella stampa e nel PDF.
 La ricerca e la dimensione del testo modificano solo la lettura digitale:
 stampa e PDF contengono sempre l'intero libretto.
 I controlli di trasposizione modificano gli accordi solo nella lettura; **0**
-ripristina la tonalità. **Modalità Leggio** attiva il tema scuro, tenta di
-mantenere acceso lo schermo e consente di regolare lo scorrimento automatico.
+ripristina la tonalità. **Modalità Leggio** mantiene il tema chiaro e permette
+di scegliere il tema scuro, tenta di mantenere acceso lo schermo e consente di
+regolare lo scorrimento automatico.
 
 - **Stampa / Scarica PDF** apre la scelta fra standard A4 verticale e opuscolo.
 - Scegliere la dimensione di stampa (8–13 pt, inizialmente 10 per A4 e 9 per

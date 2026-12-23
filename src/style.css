@@ -389,20 +389,23 @@ body {
   }
 
   .stage-mode {
-    background: #101318;
-    color: #fff;
     border-radius: .9rem;
     padding: 1rem;
   }
 
-  .stage-mode .reader-toolbar, .stage-mode .surface-card {
+  .stage-mode-dark {
+    background: #101318;
+    color: #fff;
+  }
+
+  .stage-mode-dark .reader-toolbar, .stage-mode-dark .surface-card {
     background: #1c222b;
     color: #fff;
     border-color: #9aa8b8;
   }
 
-  .stage-mode .input-control { background: #fff; color: #111827; }
-  .stage-mode .section-kicker, .stage-mode .text-slate-600, .stage-mode .back-link { color: #d3e2f5; }
+  .stage-mode-dark .input-control { background: #fff; color: #111827; }
+  .stage-mode-dark .section-kicker, .stage-mode-dark .text-slate-600, .stage-mode-dark .back-link { color: #d3e2f5; }
 
   @media (max-width: 700px) {
     .reader-layout {
