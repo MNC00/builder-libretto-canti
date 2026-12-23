@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { deepStrictEqual } from 'node:assert'
-import { extractLines, extractPositionedLines, orderPositionedLines } from './pdfLines.js'
+import { extractLines, extractPositionedLines, orderPositionedLines, withoutPageMargins } from './pdfLines.js'
 
 const item = (str, x, y, width, hasEOL = false) => ({ str, transform: [1, 0, 0, 1, x, y], width, hasEOL })
 
@@ -64,4 +64,24 @@ test('mantiene spazi e coordinate distinti anche tra pagine indipendenti', () =>
   const second = orderPositionedLines(extractPositionedLines([item('Testo  finale', 10, 80, 60, true)]))
   deepStrictEqual([first[0].text, second[0].text], ['Do   Sol', 'Testo  finale'])
   deepStrictEqual([first[0].y, second[0].y], [30, 80])
+})
+
+test('raggruppa coordinate fuori ordine entro tre punti e ricompone suffissi vicini', () => {
+  const lines = extractPositionedLines([
+    item('7', 22, 98, 4, true),
+    item('Verso', 10, 80, 30, true),
+    item('RE', 10, 100, 10, true),
+    item('MI-', 50, 97, 13, true),
+    item('MI-', 50, 97, 13, true),
+    item('Fuori soglia', 10, 96, 50, true),
+  ])
+  deepStrictEqual(lines.map((line) => line.text), ['RE7 MI-', 'Fuori soglia', 'Verso'])
+})
+
+test('rimuove solo numeri in fondo e URL marginali', () => {
+  const lines = [
+    { text: 'www.esempio.it', y: 795 }, { text: 'www.esempio.it', y: 400 },
+    { text: '12', y: 20 }, { text: '12', y: 400 }, { text: 'testo 12', y: 20 },
+  ]
+  deepStrictEqual(withoutPageMargins(lines, [0, 0, 600, 800]), [lines[1], lines[3], lines[4]])
 })

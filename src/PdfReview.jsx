@@ -102,7 +102,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
           update(index, (item) => ({ ...item, status: 'excluded', error: '' }))
           continue
         }
-        const contentError = editorContentError(candidate.song.contenuto)
+        const contentError = editorContentError(candidate.song.contenuto, candidate.song.rawError)
         if (contentError || !candidate.song.titolo.trim() || !hasSongText(candidate.song)) {
           failed = true
           update(index, (item) => ({ ...item, status: 'error', error: contentError || 'Inserisci titolo e testo.' }))

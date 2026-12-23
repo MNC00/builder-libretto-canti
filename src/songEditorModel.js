@@ -106,12 +106,26 @@ export function fromRichDocument(document) {
 }
 
 export function textOnlyContent(content) {
+  const hasChords = content.some((section) => section.righe.some((line) => line.some((part) => part.tipo === 'accordo')))
   return content.map((section) => ({
     ...section,
     righe: section.righe.flatMap((line) => {
       const text = line.filter((fragment) => fragment.tipo === 'testo')
       const hasChord = line.some((fragment) => fragment.tipo === 'accordo')
-      return !hasChord || text.some((fragment) => fragment.valore.trim()) ? [text] : []
+      if (hasChord && !text.some((fragment) => fragment.valore.trim())) return []
+      if (!hasChords) return [text]
+      const joined = text.map((fragment) => fragment.valore).join('')
+      const removed = [...joined.matchAll(/(?<=\p{L})\s+-\s+(?=\p{L})/gu)]
+      let offset = 0
+      return [text.map((fragment) => {
+        const start = offset
+        offset += fragment.valore.length
+        let value = ''
+        for (let index = start; index < offset; index += 1) {
+          if (!removed.some((match) => index >= match.index && index < match.index + match[0].length)) value += joined[index]
+        }
+        return { ...fragment, valore: value }
+      })]
     }),
   }))
 }

@@ -112,7 +112,7 @@ export default function SongManager({ catalogVersion }) {
     event.preventDefault()
     setError('')
     setMessage('')
-    const contentError = editorContentError(song.contenuto)
+    const contentError = editorContentError(song.contenuto, song.rawError)
     if (contentError) {
       setError(contentError)
       return
@@ -196,7 +196,7 @@ export default function SongManager({ catalogVersion }) {
           <button type="button" className={buttonStyle} onClick={closeEditor}>Chiudi editor</button></div>
         <SongFields key={focusEditor} song={song} setSong={setSong} />
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="primary-button" disabled={saving || Boolean(editorContentError(song.contenuto))}>{saving ? 'Salvataggio...' : 'Salva canto'}</button>
+          <button type="submit" className="primary-button" disabled={saving || Boolean(editorContentError(song.contenuto, song.rawError))}>{saving ? 'Salvataggio...' : 'Salva canto'}</button>
         </div>
         </fieldset>
       </form>}

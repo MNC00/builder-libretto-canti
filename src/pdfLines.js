@@ -1,36 +1,79 @@
 export function extractPositionedLines(items) {
-  const lines = []
-  let text = ''
-  let y = null
-  let right = null
-  let fragments = []
-
-  function flush() {
-    if (text) lines.push({ text, y, fragments })
-    text = ''
-    y = null
-    right = null
-    fragments = []
+  const fragments = items.filter((item) => typeof item.str === 'string' && item.str &&
+    Array.isArray(item.transform) && Number.isFinite(item.transform[4]) && Number.isFinite(item.transform[5]))
+    .map((item) => ({
+      text: item.str, x: item.transform[4], y: item.transform[5],
+      width: Number.isFinite(item.width) ? item.width : 0, height: item.height,
+    }))
+    .sort((a, b) => b.y - a.y || a.x - b.x)
+  const rows = []
+  for (const fragment of fragments) {
+    let row = rows.find((candidate) => Math.abs(candidate.y - fragment.y) <= 3)
+    if (!row) {
+      row = { y: fragment.y, fragments: [] }
+      rows.push(row)
+    }
+    if (!row.fragments.some((other) => other.text === fragment.text &&
+      Math.abs(other.x - fragment.x) < 1 && Math.abs(other.y - fragment.y) < 1 &&
+      Math.abs(other.width - fragment.width) < 1)) row.fragments.push(fragment)
   }
 
-  for (const item of items) {
-    if (typeof item.str !== 'string') continue
-    const x = item.transform[4]
-    const itemY = item.transform[5]
-    if (y !== null && Math.abs(y - itemY) > 2) flush()
-    if (text && right !== null && x - right > 1.5 && !/\s$/.test(text) && !/^\s/.test(item.str)) text += ' '
-    text += item.str
-    if (item.str) fragments.push({ text: item.str, x, y: itemY, width: item.width, height: item.height })
-    y = itemY
-    right = x + item.width
-    if (item.hasEOL) flush()
+  const gaps = []
+  for (const row of rows) {
+    row.fragments.sort((a, b) => a.x - b.x)
+    for (let i = 1; i < row.fragments.length; i += 1) {
+      const left = row.fragments.slice(0, i)
+      const right = row.fragments.slice(i)
+      const leftEdge = Math.max(...left.map((part) => part.x + part.width))
+      const gap = right[0].x - leftEdge
+      if (gap >= 40 && left.map((part) => part.text).join('').trim().length >= 10 &&
+          right.map((part) => part.text).join('').trim().length >= 10) {
+        gaps.push((leftEdge + right[0].x) / 2)
+      }
+    }
   }
-  flush()
-  return lines
+  const split = gaps.length >= 3 ? median(gaps) : null
+  const hasColumns = split !== null && gaps.filter((gap) => Math.abs(gap - split) <= 35).length >= 3
+
+  function makeLine(parts, y) {
+    let text = ''
+    let right = null
+    for (const part of parts) {
+      const gap = right === null ? 0 : part.x - right
+      const suffix = /(?:^|\s)(?:do|re|mi|fa|sol|la|si|[a-g])[#b]?(?:m|-)?$/iu.test(text) &&
+        /^\s*\d/u.test(part.text) && gap <= Math.max(4, (part.height || 10) * 0.6)
+      if (text && gap > 1.5 && !/\s$/u.test(text) && !/^\s/u.test(part.text) && !suffix) text += ' '
+      text += suffix ? part.text.trimStart() : part.text
+      right = Math.max(right ?? -Infinity, part.x + part.width)
+    }
+    return { text, y, fragments: parts }
+  }
+
+  return rows.flatMap((row) => {
+    const left = row.fragments.filter((part) => part.x < split)
+    const right = row.fragments.filter((part) => part.x >= split)
+    if (hasColumns && left.length && right.length &&
+        left.every((part) => part.x + part.width <= split)) {
+      return [makeLine(left, row.y), makeLine(right, row.y)]
+    }
+    return [makeLine(row.fragments, row.y)]
+  })
 }
 
 export function extractLines(items) {
   return extractPositionedLines(items).map((line) => line.text)
+}
+
+export function withoutPageMargins(layout, pageView) {
+  const bottom = pageView[1]
+  const height = pageView[3] - bottom
+  return layout.filter((line) => {
+    const text = line.text.trim()
+    const atBottom = line.y <= bottom + height * 0.1
+    const atTop = line.y >= bottom + height * 0.9
+    return !(atBottom && /^\d+$/u.test(text)) &&
+      !((atBottom || atTop) && /^(?:https?:\/\/)?www\.\S+$/iu.test(text))
+  })
 }
 
 const median = (values) => {

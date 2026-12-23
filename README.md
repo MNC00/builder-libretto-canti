@@ -64,6 +64,16 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
   **Strofa**, **Ritornello** o **Parte speciale**; selezionare un accordo e
   usare **Accordo / testo** per distinguerlo o riportarlo a testo. Usare
   **Anteprima solo testo** per controllare la versione senza accordi.
+- Con **Allinea accordi**, selezionare un carattere per inserire un accordo
+  prima di esso, oppure selezionare un accordo per rinominarlo, eliminarlo
+  o spostarlo di un carattere con le frecce. Le righe di soli accordi legacy
+  restano invariate e si possono modificare nella vista testo o raw.
+- **ChordPro raw** supporta il sottoinsieme `[Do]testo`, senza direttive.
+  Per caratteri letterali usare `\\`, `\[`, `\]`, `\{` e `\}`. Gli errori
+  bloccano cambio vista e salvataggio fino alla correzione della bozza.
+- Per i canti con accordi, la versione solo testo unisce automaticamente
+  sillabazioni come `men - ti` in `menti`; l'originale resta invariato.
+  Verificare anche eventuali trattini intenzionali nell'anteprima.
 - Per eliminare un canto scegliere **Elimina** e confermare: il canto e le
   sue versioni vengono rimossi definitivamente anche da tutti i libretti,
   inclusi quelli pubblicati; i canti rimanenti sono rinumerati.
@@ -106,7 +116,9 @@ arresto inatteso non sono recuperabili.
 Non è previsto OCR: le pagine scansionate senza testo estraibile sono
 segnalate e non possono essere importate automaticamente. Un PDF può contenere
 testo non riconosciuto correttamente: confrontare sempre la revisione con
-l'originale prima di salvare.
+l'originale prima di salvare. Le posizioni degli accordi sono stimate dalle
+coordinate; controllare gli avvisi e correggere manualmente l'allineamento.
+I ritornelli devono essere contrassegnati manualmente.
 
 ## Stampare e scaricare un libretto
 

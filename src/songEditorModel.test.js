@@ -45,3 +45,15 @@ test('anteprima solo testo elimina le righe di soli accordi come il salvataggio'
   ] }]
   deepStrictEqual(textOnlyContent(content), [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'Voce ' }], []] }])
 })
+
+test('normalizza le sillabazioni anche tra frammenti solo nella versione derivata', () => {
+  const content = [{ tipo: 'strofa', righe: [[
+    { tipo: 'testo', valore: 'men ' }, { tipo: 'accordo', valore: 'Do' },
+    { tipo: 'testo', valore: '- ti - re [nota]' },
+  ]] }]
+  const result = textOnlyContent(content)
+  equal(result[0].righe[0].map((part) => part.valore).join(''), 'mentire [nota]')
+  equal(content[0].righe[0][2].valore, '- ti - re [nota]')
+  const plain = [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'men - ti' }]] }]
+  deepStrictEqual(textOnlyContent(plain), plain)
+})

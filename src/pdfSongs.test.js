@@ -55,8 +55,11 @@ test('usa posizione, carattere e spazi per accordi e strofe', () => {
   ]
   const [song] = detectSongs([{ lines: ['TITOLO', 'Do Sol', 'Verso', 'Altro'], layout }], 'canto.pdf')
   equal(song.contenuto.length, 2)
-  equal(song.contenuto[0].righe[0][0].tipo, 'accordo')
-  equal(song.contenuto[0].righe[0][0].valore, '   Do      Sol')
+  deepStrictEqual(song.contenuto[0].righe[0], [
+    { tipo: 'testo', valore: 'Ve' }, { tipo: 'accordo', valore: 'Do' },
+    { tipo: 'testo', valore: 'rso' }, { tipo: 'accordo', valore: 'Sol' },
+  ])
+  equal(song.warnings.some((warning) => warning.includes('stimata')), true)
 })
 
 test('non interpreta maiuscole non prominenti come nuovi titoli', () => {
@@ -78,7 +81,9 @@ test('ricompone accordi spezzati in frammenti contigui senza inserire spazi', ()
     { fragments: [{ text: 'Verso', x: 10, y: 70, width: 30, height: 10 }] },
   ]
   const [song] = detectSongs([{ lines: ['TITOLO', 'LA LA2 LA4 LA', 'Verso'], layout }], 'canto.pdf')
-  deepStrictEqual(song.contenuto[0].righe[0], [{ tipo: 'accordo', valore: 'LA LA2 LA4 LA' }])
+  deepStrictEqual(song.contenuto[0].righe[0].filter((part) => part.tipo === 'accordo').map((part) => part.valore),
+    ['LA', 'LA2', 'LA4', 'LA'])
+  equal(song.contenuto[0].righe[0].filter((part) => part.tipo === 'testo').map((part) => part.valore).join(''), 'Verso')
 })
 
 test('la modalità canto singolo mantiene un solo canto anche con titoli e pagine successive', () => {
@@ -114,4 +119,100 @@ test('mantiene il testo iniziale e segnala il titolo di ripiego quando è incert
   equal(song.titolo, 'canto')
   equal(song.contenuto[0].righe[0][0].valore, 'Una prima riga')
   equal(song.warnings.length, 1)
+})
+
+test('riconosce la soglia dell’80% senza perdere token dubbi e supporta il minore con trattino', () => {
+  const [song] = detectSongs([{ lines: [
+    'CANTO DI PROVA', 'RE7 MI- Fa# DO? SOL', 'primo verso',
+    'RE MI parole SOL dubbio', 'secondo verso',
+  ] }], 'canto.pdf')
+  deepStrictEqual(song.contenuto[0].righe[0].filter((part) => part.tipo === 'accordo').map((part) => part.valore),
+    ['RE7', 'MI-', 'Fa#', 'SOL'])
+  equal(song.contenuto[0].righe[0].map((part) => part.valore).join(''), 'RE7 MI- Fa# DO? SOL')
+  equal(song.contenuto[0].righe[2][0].tipo, 'testo')
+  equal(song.warnings.some((warning) => warning.includes('non riconosciuti')), true)
+})
+
+test('non associa accordi attraverso colonne o pagine e mantiene un avviso', () => {
+  const fragment = (text, x, y) => ({ text, x, y, width: text.length * 5, height: 10 })
+  const pages = [{
+    lines: ['TITOLO', 'DO SOL', 'primo verso'],
+    layout: [
+      { column: 0, fragments: [fragment('TITOLO', 10, 100)] },
+      { column: 0, fragments: [fragment('DO SOL', 10, 80)] },
+      { column: 1, fragments: [fragment('primo verso', 150, 70)] },
+    ],
+  }, {
+    lines: ['altro verso'],
+    layout: [{ column: 0, fragments: [fragment('altro verso', 10, 100)] }],
+  }]
+  const [song] = detectSongs(pages, 'canto.pdf')
+  deepStrictEqual(song.contenuto[0].righe[0], [{ tipo: 'accordo', valore: 'DO SOL' }])
+  equal(song.contenuto[0].righe[1][0].valore, 'primo verso')
+  equal(song.warnings.some((warning) => warning.includes('Impossibile associare')), true)
+})
+
+test('associa gli accordi a versi maiuscoli senza trattarli come titoli', () => {
+  const layout = [
+    { fragments: [{ text: 'TITOLO', x: 10, y: 100, width: 40, height: 16 }] },
+    { fragments: [{ text: 'Do Sol', x: 10, y: 80, width: 30, height: 8 }] },
+    { fragments: [{ text: 'VERSO MAIUSCOLO', x: 10, y: 70, width: 80, height: 10 }] },
+  ]
+  const [song] = detectSongs([{ lines: ['TITOLO', 'Do Sol', 'VERSO MAIUSCOLO'], layout }], 'canto.pdf')
+  equal(song.contenuto[0].righe.length, 1)
+  equal(song.contenuto[0].righe[0].filter((part) => part.tipo === 'testo').map((part) => part.valore).join(''), 'VERSO MAIUSCOLO')
+  deepStrictEqual(song.contenuto[0].righe[0].filter((part) => part.tipo === 'accordo').map((part) => part.valore), ['Do', 'Sol'])
+})
+
+test('associa un accordo con suffisso estratto in un frammento separato', () => {
+  const layout = [
+    { fragments: [{ text: 'TITOLO', x: 10, y: 100, width: 40, height: 16 }] },
+    { fragments: [
+      { text: 'RE', x: 10, y: 80, width: 10, height: 8 },
+      { text: ' 7', x: 22, y: 80, width: 5, height: 8 },
+      { text: 'SOL', x: 40, y: 80, width: 15, height: 8 },
+    ] },
+    { fragments: [{ text: 'verso sintetico', x: 10, y: 70, width: 75, height: 10 }] },
+  ]
+  const [song] = detectSongs([{ lines: ['TITOLO', 'RE7 SOL', 'verso sintetico'], layout }], 'canto.pdf')
+  deepStrictEqual(song.contenuto[0].righe[0].filter((part) => part.tipo === 'accordo').map((part) => part.valore), ['RE7', 'SOL'])
+})
+
+test('riconosce SOL isolato e ricompone un suffisso numerico distante con avviso', () => {
+  const fragment = (text, x, y, width) => ({ text, x, y, width, height: 11 })
+  const layout = [
+    { column: 0, text: 'TITOLO', fragments: [fragment('TITOLO', 10, 100, 40)] },
+    { column: 0, text: 'SOL', fragments: [fragment('SOL', 10, 80, 20)] },
+    { column: 0, text: 'Primo verso', fragments: [fragment('Primo verso', 10, 68, 80)] },
+    { column: 0, text: 'RE 7 SOL', fragments: [fragment('RE', 10, 56, 13), fragment('7', 50, 56, 7), fragment('SOL', 96, 56, 20)] },
+    { column: 0, text: 'Secondo verso', fragments: [fragment('Secondo verso', 10, 44, 90)] },
+  ]
+  const [song] = detectSongs([{ lines: layout.map((line) => line.text), layout }], 'canto.pdf')
+  deepStrictEqual(song.contenuto[0].righe.map((row) => row.filter((part) => part.tipo === 'accordo').map((part) => part.valore)),
+    [['SOL'], ['RE7', 'SOL']])
+  equal(song.warnings.some((warning) => warning.includes('suffissi ricostruiti')), true)
+  equal(song.warnings.some((warning) => warning.includes('Accordo isolato')), true)
+})
+
+test('separa accordi adiacenti con minore e conserva le parole con trattino', () => {
+  const layout = [
+    { column: 0, text: 'TITOLO', fragments: [{ text: 'TITOLO', x: 10, y: 100, width: 40 }] },
+    { column: 0, text: 'SI-LA MI', fragments: [{ text: 'SI-LA', x: 10, y: 80, width: 30 }, { text: 'MI', x: 50, y: 80, width: 10 }] },
+    { column: 0, text: 'verso sintetico', fragments: [{ text: 'verso sintetico', x: 10, y: 70, width: 70 }] },
+    { column: 0, text: 'una parola-breve', fragments: [{ text: 'una parola-breve', x: 10, y: 50, width: 80 }] },
+  ]
+  const [song] = detectSongs([{ lines: layout.map((line) => line.text), layout }], 'canto.pdf')
+  deepStrictEqual(song.contenuto[0].righe[0].filter((part) => part.tipo === 'accordo').map((part) => part.valore),
+    ['SI-', 'LA', 'MI'])
+  equal(song.contenuto[0].righe[1][0].valore, 'una parola-breve')
+  equal(song.warnings.some((warning) => warning.includes('suffissi ricostruiti')), true)
+})
+
+test('non ricompone numeri separati in righe di testo', () => {
+  const layout = [
+    { text: 'TITOLO', fragments: [{ text: 'TITOLO', x: 10, y: 100, width: 40 }] },
+    { text: 'La 7 casa', fragments: [{ text: 'La', x: 10, y: 80, width: 10 }, { text: '7', x: 30, y: 80, width: 5 }, { text: 'casa', x: 40, y: 80, width: 20 }] },
+  ]
+  const [song] = detectSongs([{ lines: layout.map((line) => line.text), layout }], 'canto.pdf')
+  equal(song.contenuto[0].righe[0][0].valore, 'La 7 casa')
 })
