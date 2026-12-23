@@ -1,3 +1,7 @@
+export function reviewNeedsRecovery(candidates, error) {
+  return Boolean(error) || candidates.some((candidate) => candidate.status !== 'saved' && candidate.choice !== 'exclude')
+}
+
 export function toggleExclusion(candidate) {
   if (candidate.status === 'saved') return candidate
   return { ...candidate, choice: candidate.choice === 'exclude' ? '' : 'exclude', status: 'pending', error: '' }

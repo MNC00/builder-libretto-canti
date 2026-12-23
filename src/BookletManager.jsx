@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { useWorkStatus } from './WorkGuard'
+import { fetchAllPages, matchesTitle } from './catalog'
+import { deleteBookletRecord } from './bookletApi'
 
 const button = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
 const field = 'rounded border border-slate-400 px-3 py-2'
@@ -7,34 +10,38 @@ const emptyBooklet = () => ({ id: null, titolo_riga_1: '', titolo_riga_2: '', in
 
 async function loadData() {
   const [booklets, songs] = await Promise.all([
-    supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,pubblicato,libretto_canti(id,canto_id,posizione,versione)').order('created_at'),
-    supabase.from('canti_solo_testo').select('id,titolo,canti_con_accordi(canto_id)').order('titolo'),
+    fetchAllPages((from, to) => supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,pubblicato,libretto_canti(id,canto_id,posizione,versione)', { count: 'exact' }).order('created_at').order('id').range(from, to)),
+    fetchAllPages((from, to) => supabase.from('canti_solo_testo').select('id,titolo,canti_con_accordi(canto_id)', { count: 'exact' }).order('titolo').order('id').range(from, to)),
   ])
-  if (booklets.error) throw booklets.error
-  if (songs.error) throw songs.error
-  return { booklets: booklets.data, songs: songs.data }
+  return { booklets, songs }
 }
 
 export default function BookletManager({ catalogVersion }) {
   const [data, setData] = useState({ booklets: [], songs: [] })
   const [booklet, setBooklet] = useState(emptyBooklet)
   const [baseline, setBaseline] = useState(emptyBooklet)
-  const [chosenSong, setChosenSong] = useState('')
-  const [version, setVersion] = useState('solo_testo')
+  const [selectedSongs, setSelectedSongs] = useState([])
+  const [search, setSearch] = useState('')
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [dragged, setDragged] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const dirty = JSON.stringify(booklet) !== JSON.stringify(baseline) || selectedSongs.length > 0
+  useWorkStatus('booklet', dirty, busy)
 
   useEffect(() => {
     let active = true
+    setLoading(true)
     loadData().then((result) => { if (active) setData(result) })
       .catch((failure) => { if (active) setError(`Impossibile caricare i libretti: ${failure.message}`) })
+      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [catalogVersion])
 
   function chooseBooklet(item) {
-    if (JSON.stringify(booklet) !== JSON.stringify(baseline) && !window.confirm('Abbandonare le modifiche non salvate?')) return
+    if (dirty && !window.confirm('Abbandonare le modifiche non salvate?')) return
     const selected = item ? {
       id: item.id, titolo_riga_1: item.titolo_riga_1, titolo_riga_2: item.titolo_riga_2,
       intestazione: item.intestazione, nome_gruppo: item.nome_gruppo, pubblicato: item.pubblicato,
@@ -43,17 +50,57 @@ export default function BookletManager({ catalogVersion }) {
     } : emptyBooklet()
     setBooklet(selected)
     setBaseline(selected)
+    setSelectedSongs([])
+    setSearch('')
+    setEditorOpen(true)
     setError('')
     setMessage('')
   }
 
-  function addSong() {
-    if (!chosenSong) { setError('Seleziona un canto.'); return }
+  function addSongs() {
+    if (!selectedSongs.length) { setError('Seleziona almeno un canto.'); return }
     setBooklet((previous) => ({
       ...previous,
-      canti: [...previous.canti, { key: crypto.randomUUID(), id: chosenSong, versione: version }],
+      canti: [...previous.canti, ...selectedSongs.map((id) => ({ key: crypto.randomUUID(), id, versione: 'solo_testo' }))],
     }))
+    setSelectedSongs([])
     setError('')
+  }
+
+  function closeEditor() {
+    if (dirty && !window.confirm('Abbandonare le modifiche non salvate?')) return
+    const empty = emptyBooklet()
+    setBooklet(empty)
+    setBaseline(empty)
+    setEditorOpen(false)
+    setSelectedSongs([])
+    setError('')
+  }
+
+  async function deleteBooklet(item) {
+    const title = `${item.titolo_riga_1} ${item.titolo_riga_2}`
+    const publication = item.pubblicato ? ' È pubblicato e non sarà più accessibile pubblicamente.' : ''
+    const draft = booklet.id === item.id && dirty ? ' Le modifiche non salvate andranno perse.' : ''
+    if (!window.confirm(`Eliminare definitivamente «${title}»?${publication}${draft} I canti resteranno nell'archivio.`)) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await deleteBookletRecord(supabase, item.id)
+      setData((previous) => ({ ...previous, booklets: previous.booklets.filter((entry) => entry.id !== item.id) }))
+      if (booklet.id === item.id) {
+        const empty = emptyBooklet()
+        setBooklet(empty)
+        setBaseline(empty)
+        setEditorOpen(false)
+        setSelectedSongs([])
+      }
+      setMessage('Libretto eliminato. I canti sono ancora nell’archivio.')
+    } catch (failure) {
+      setError(`Impossibile confermare l'eliminazione: ${failure.message}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   function moveSong(from, to) {
@@ -96,41 +143,73 @@ export default function BookletManager({ catalogVersion }) {
     }
   }
 
-  const selected = data.songs.find((item) => item.id === chosenSong)
+  const matches = data.songs.filter((item) => matchesTitle(item.titolo, search))
   return (
-    <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="booklets-title">
-      <h3 id="booklets-title" className="text-xl font-semibold">Libretti</h3>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={button} disabled={busy} onClick={() => chooseBooklet(null)}>Nuovo libretto</button>
-        {data.booklets.map((item) => <button type="button" className={button} disabled={busy} key={item.id} onClick={() => chooseBooklet(item)}>Modifica {item.titolo_riga_1}</button>)}
+    <section className="workspace-section" aria-labelledby="booklets-title">
+      <div className="section-heading">
+        <div><p className="section-kicker">Gestione</p><h3 id="booklets-title">Libretti</h3><p>Componi, riordina e pubblica le tue raccolte.</p></div>
+        <button type="button" className="primary-button" disabled={busy || loading} onClick={() => chooseBooklet(null)}>Nuovo libretto</button>
       </div>
-      <fieldset className="mt-4 grid gap-3" disabled={busy}>
-        <legend>{booklet.id ? 'Modifica libretto' : 'Nuovo libretto'}</legend>
+      {error && <p className="mb-3 text-red-700" role="alert">{error}</p>}
+      {message && <p className="mb-3" role="status">{message}</p>}
+      {loading && <p role="status">Caricamento libretti...</p>}
+      {!loading && !error && !data.booklets.length && <p className="surface-card">Non ci sono libretti. Creane uno per iniziare.</p>}
+      {data.booklets.length > 0 && <ul className="booklet-grid">
+        {data.booklets.map((item) => <li className="surface-card" key={item.id}>
+          <p className="section-kicker">{item.pubblicato ? 'Pubblicato' : 'Bozza'}</p>
+          <h4 className="text-lg font-semibold">{item.titolo_riga_1} {item.titolo_riga_2}</h4>
+          <p className="mt-1 text-sm text-slate-600">{item.intestazione}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className={button} disabled={busy} onClick={() => chooseBooklet(item)}>Modifica<span className="sr-only"> {item.titolo_riga_1}</span></button>
+            <button type="button" className={`${button} text-red-700`} disabled={busy} onClick={() => deleteBooklet(item)}>Elimina<span className="sr-only"> {item.titolo_riga_1}</span></button>
+          </div>
+        </li>)}
+      </ul>}
+      {editorOpen && <fieldset className="surface-card mt-5 grid gap-4" disabled={busy}>
+        <legend className="sr-only">{booklet.id ? 'Modifica libretto' : 'Nuovo libretto'}</legend>
+        <div className="section-heading"><h4 className="text-xl font-semibold">{booklet.id ? 'Modifica libretto' : 'Nuovo libretto'}</h4>
+          <button type="button" className={button} onClick={closeEditor}>Chiudi editor</button></div>
         {[
           ['titolo_riga_1', 'Titolo, prima riga'], ['titolo_riga_2', 'Titolo, seconda riga'],
           ['intestazione', 'Luogo o evento'], ['nome_gruppo', 'Nome del gruppo'],
         ].map(([key, label]) => (
           <label className="grid gap-1" key={key}>{label}<input className={field} value={booklet[key]} onChange={(event) => setBooklet((previous) => ({ ...previous, [key]: event.target.value }))} /></label>
         ))}
-        <label className="grid gap-1">Canto
-          <select className={field} value={chosenSong} onChange={(event) => { setChosenSong(event.target.value); setVersion('solo_testo') }}>
-            <option value="">Seleziona un canto</option>
-            {data.songs.map((item) => <option key={item.id} value={item.id}>{item.titolo}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1">Versione
-          <select className={field} value={version} onChange={(event) => setVersion(event.target.value)}>
-            <option value="solo_testo">Solo testo</option>
-            {selected?.canti_con_accordi && <option value="con_accordi">Con accordi</option>}
-          </select>
-        </label>
-        <button type="button" className={`${button} justify-self-start`} onClick={addSong}>Aggiungi canto al libretto</button>
+        <div className="song-picker">
+          <h5 className="font-semibold">Aggiungi canti</h5>
+          <p className="text-sm text-slate-600">Seleziona uno o più canti, poi scegli la versione nell'elenco.</p>
+          <label className="mt-3 grid gap-1">Cerca canti
+            <input type="search" className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca per titolo" />
+          </label>
+          {matches.length === 0 && <p className="mt-3">{data.songs.length ? 'Nessun canto corrisponde alla ricerca.' : 'Nessun canto disponibile.'}</p>}
+          <ul className="picker-list">
+            {matches.map((item) => <li key={item.id}><label>
+              <input type="checkbox" checked={selectedSongs.includes(item.id)} onChange={(event) => {
+                const checked = event.target.checked
+                setSelectedSongs((previous) => checked ? [...previous, item.id] : previous.filter((id) => id !== item.id))
+              }} />
+              <span>{item.titolo}<small>{item.canti_con_accordi ? 'Testo e accordi' : 'Solo testo'}</small></span>
+            </label></li>)}
+          </ul>
+          <button type="button" className={`${button} mt-3`} disabled={!selectedSongs.length} onClick={addSongs}>Aggiungi selezionati ({selectedSongs.length})</button>
+        </div>
+        <h5 className="font-semibold">Canti nel libretto ({booklet.canti.length})</h5>
+        {booklet.canti.length === 0 && <p className="text-sm text-slate-600">Seleziona i canti dall'archivio qui sopra.</p>}
         <ol className="grid gap-2">
           {booklet.canti.map((item, index) => (
             <li className="flex flex-wrap items-center gap-2 rounded border border-slate-200 p-2" key={item.key}
               draggable onDragStart={() => setDragged(index)} onDragEnd={() => setDragged(null)}
               onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); moveSong(dragged, index) }}>
-              <span>{index + 1}. {data.songs.find((entry) => entry.id === item.id)?.titolo ?? 'Canto non disponibile'} ({item.versione === 'con_accordi' ? 'con accordi' : 'solo testo'})</span>
+              <span>{index + 1}. {data.songs.find((entry) => entry.id === item.id)?.titolo ?? 'Canto non disponibile'}</span>
+              <label className="grid gap-1 text-sm">Versione canto {index + 1}
+                <select className={field} value={item.versione} onChange={(event) => {
+                  const versione = event.target.value
+                  setBooklet((previous) => ({ ...previous, canti: previous.canti.map((entry, position) => position === index ? { ...entry, versione } : entry) }))
+                }}>
+                  <option value="solo_testo">Solo testo</option>
+                  {(data.songs.find((entry) => entry.id === item.id)?.canti_con_accordi || item.versione === 'con_accordi') && <option value="con_accordi">Con accordi</option>}
+                </select>
+              </label>
               <button type="button" className={button} aria-label={`Sposta su canto ${index + 1}`} onClick={() => moveSong(index, index - 1)} disabled={index === 0}>↑</button>
               <button type="button" className={button} aria-label={`Sposta giù canto ${index + 1}`} onClick={() => moveSong(index, index + 1)} disabled={index === booklet.canti.length - 1}>↓</button>
               <button type="button" className={button} onClick={() => setBooklet((previous) => ({ ...previous, canti: previous.canti.filter((_, position) => position !== index) }))}>Rimuovi canto {index + 1}</button>
@@ -139,12 +218,10 @@ export default function BookletManager({ catalogVersion }) {
         </ol>
         <p>Stato: {booklet.pubblicato ? 'pubblicato' : 'bozza'}</p>
         <div className="flex gap-2">
-          <button type="button" className={button} onClick={() => save(booklet.pubblicato)}>Salva libretto</button>
+          <button type="button" className="primary-button" onClick={() => save(booklet.pubblicato)}>Salva libretto</button>
           {!booklet.pubblicato && <button type="button" className={button} onClick={() => save(true)}>Pubblica libretto</button>}
         </div>
-      </fieldset>
-      {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
-      {message && <p className="mt-3" role="status">{message}</p>}
+      </fieldset>}
     </section>
   )
 }

@@ -1,8 +1,8 @@
 # Archivio canti
 
-Web app open-source per gestire canti e creare libretti. Il progetto è in
-sviluppo: lo stato delle funzionalità è indicato nella change OpenSpec
-[`init-mvp`](openspec/changes/init-mvp/tasks.md).
+Web app open-source per gestire canti e creare libretti. Lo stato della
+revisione dell'interfaccia è nella change OpenSpec
+[`improve-app-ux`](openspec/changes/improve-app-ux/tasks.md).
 
 ## Avvio locale
 
@@ -52,6 +52,28 @@ configurazione locale con `supabase config push` senza prima controllare
 `npx supabase config diff`: potrebbe modificare altre impostazioni remote.
 Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
 
+## Navigazione e libretti
+
+- Dalla home aprire un libretto pubblicato oppure **Esplora l'archivio** per
+  cercare un canto e leggerne il testo. Nel libretto usare l'indice, la
+  ricerca e i controlli di lettura.
+- In **Gestione**, accedere con email e password e scegliere **Archivio
+  canti**, **Importa PDF** o **Libretti**. L'archivio consente di cercare i
+  titoli e aprire esplicitamente l'editor con **Modifica**.
+- In **Libretti**, scegliere **Nuovo libretto**, compilare entrambe le righe
+  del titolo e cercare e selezionare più canti prima di usare **Aggiungi
+  selezionati**. Si può aggiungere più volte lo stesso canto, scegliere la
+  versione di ogni occorrenza e riordinare trascinando o con le frecce.
+  Salvare come bozza oppure scegliere **Pubblica libretto**.
+- Per cancellare una bozza o un libretto pubblicato usare **Elimina** e
+  confermare: l'operazione è definitiva, ma non elimina i canti. Un libretto
+  pubblicato eliminato non è più consultabile pubblicamente. La funzione
+  richiede che la migrazione corrispondente sia stata applicata al database.
+
+Le bozze non salvate e le revisioni sono in memoria: navigazione e chiusura
+richiedono conferma quando necessario, ma dopo l'abbandono confermato o un
+arresto inatteso non sono recuperabili.
+
 ## Importare PDF
 
 1. Accedere a **Gestione**, quindi trascinare o selezionare uno o più PDF in
@@ -69,6 +91,9 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
    scelta, anche nascosti dai filtri, senza modificare le decisioni già prese.
    Selezionare **Importa Tutto** per salvare. Eventuali errori restano visibili
    e i canti non salvati possono essere riprovati.
+4. Scegliere **Termina e importa altri PDF** per chiudere la revisione e
+   iniziare un'altra importazione. Se restano proposte o errori da recuperare,
+   confermare solo dopo aver verificato di non perdere lavoro necessario.
 
 Non è previsto OCR: le pagine scansionate senza testo estraibile sono
 segnalate e non possono essere importate automaticamente. Un PDF può contenere

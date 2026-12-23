@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import { deepStrictEqual, equal } from 'node:assert'
-import { toggleExclusion, updateReviewedSong } from './pdfReviewState.js'
+import { reviewNeedsRecovery, toggleExclusion, updateReviewedSong } from './pdfReviewState.js'
+
+test('una revisione richiede conferma solo se ha lavoro o errori da recuperare', () => {
+  const saved = { status: 'saved', choice: '' }
+  const excluded = { status: 'pending', choice: 'exclude' }
+  equal(reviewNeedsRecovery([saved, excluded], ''), false)
+  equal(reviewNeedsRecovery([saved, { status: 'pending', choice: '' }], ''), true)
+  equal(reviewNeedsRecovery([saved, { status: 'error', choice: '' }], ''), true)
+  equal(reviewNeedsRecovery([saved], 'Errore di rete'), true)
+})
 
 test('esclude un canto con errore e consente di reincluderlo senza alterare quelli salvati', () => {
   const candidate = { song: { titolo: 'Canto' }, choice: '', status: 'error', error: 'Testo mancante' }

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { chooseUnresolvedDuplicates, findDuplicateMatches, hasDuplicate } from './duplicates'
-import { toggleExclusion, updateReviewedSong } from './pdfReviewState'
+import { reviewNeedsRecovery, toggleExclusion, updateReviewedSong } from './pdfReviewState'
 import SongFields from './SongFields'
+import { fetchAllPages } from './catalog'
 
 const button = 'rounded border border-slate-400 px-3 py-2 text-sm disabled:opacity-50'
 
@@ -13,12 +14,12 @@ function hasSongText(song) {
 }
 
 async function getTitles() {
-  const { data, error } = await supabase.from('canti_solo_testo').select('titolo')
-  if (error) throw error
+  const data = await fetchAllPages((from, to) => supabase.from('canti_solo_testo')
+    .select('titolo', { count: 'exact' }).order('titolo').order('id').range(from, to))
   return data.map((item) => item.titolo)
 }
 
-export default function PdfReview({ songs, onSaved, onBusyChange }) {
+export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomplete }) {
   const [candidates, setCandidates] = useState(() => songs.map((item) => ({ song: item, requestId: crypto.randomUUID(), choice: '', status: 'pending', error: '' })))
   const [titles, setTitles] = useState([])
   const [ready, setReady] = useState(false)
@@ -35,6 +36,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
   const savedCount = candidates.filter((candidate) => candidate.status === 'saved').length
   const excludedCount = candidates.filter((candidate) => candidate.choice === 'exclude' && candidate.status !== 'saved').length
   const failedCount = candidates.filter((candidate) => candidate.status === 'error').length
+  const incomplete = reviewNeedsRecovery(candidates, error)
   const missingTextCount = candidates.filter((candidate) => candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song)).length
   const matches = candidates.map((candidate, index) => ({ candidate, index })).filter(({ candidate, index }) => {
     if (!candidate.song.titolo.toLocaleLowerCase('it-IT').includes(search.trim().toLocaleLowerCase('it-IT'))) return false
@@ -44,6 +46,10 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
     if (filter === 'errors') return candidate.status === 'error' || (candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song))
     return true
   })
+
+  useEffect(() => {
+    onReviewIncomplete(incomplete)
+  }, [incomplete, onReviewIncomplete])
 
   useEffect(() => {
     let active = true

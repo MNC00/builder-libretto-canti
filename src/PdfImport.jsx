@@ -1,16 +1,28 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { detectSongs } from './pdfSongs'
 import PdfReview from './PdfReview'
+import { useWorkStatus } from './WorkGuard'
 
 export default function PdfImport({ onSaved }) {
   const [results, setResults] = useState([])
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [reviewIncomplete, setReviewIncomplete] = useState(false)
+  const fileInput = useRef(null)
+  const extractionProblem = results.some((result) =>
+    result.error || !result.songs?.length || result.pages?.some((page) => page.error || page.lines.every((value) => !value.trim())),
+  )
+  const needsConfirmation = results.length > 0 && (extractionProblem || reviewIncomplete)
+  useWorkStatus('import', needsConfirmation, busy || importing)
+
+  function canReplace() {
+    return !needsConfirmation || window.confirm('La revisione contiene canti non salvati o problemi da recuperare. Abbandonarla?')
+  }
 
   async function importFiles(files) {
     if (busy || importing || files.length === 0) return
-    if (results.length > 0 && !window.confirm('Sostituire la revisione corrente? Le modifiche non importate andranno perse.')) return
+    if (!canReplace()) return
     setBusy(true)
     try {
       const next = []
@@ -24,6 +36,7 @@ export default function PdfImport({ onSaved }) {
           next.push({ name: file.name, error: error.message })
         }
       }
+      setReviewIncomplete(next.some((result) => result.songs?.length > 0))
       setResults(next)
       setRevision((value) => value + 1)
     } finally {
@@ -36,6 +49,13 @@ export default function PdfImport({ onSaved }) {
     importFiles(Array.from(event.dataTransfer.files))
   }
 
+  function finishReview() {
+    if (busy || importing || !canReplace()) return
+    setResults([])
+    setReviewIncomplete(false)
+    fileInput.current?.focus()
+  }
+
   return (
     <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="pdf-title">
       <h3 id="pdf-title" className="text-xl font-semibold">Importa da PDF</h3>
@@ -43,7 +63,7 @@ export default function PdfImport({ onSaved }) {
       <div className="mt-4 rounded border-2 border-dashed border-slate-400 p-4" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
         <label className="grid gap-2">
           Trascina qui uno o più PDF oppure selezionali
-          <input type="file" accept=".pdf,application/pdf" multiple disabled={busy || importing} onChange={(event) => { importFiles(Array.from(event.target.files)); event.target.value = '' }} />
+          <input ref={fileInput} type="file" accept=".pdf,application/pdf" multiple disabled={busy || importing} onChange={(event) => { importFiles(Array.from(event.target.files)); event.target.value = '' }} />
         </label>
       </div>
       {busy && <p className="mt-3" role="status">Estrazione in corso...</p>}
@@ -74,7 +94,11 @@ export default function PdfImport({ onSaved }) {
         ))}
       </ul>
       {results.some((result) => result.songs?.length > 0) && (
-        <PdfReview key={revision} songs={results.flatMap((result) => result.songs ?? [])} onSaved={onSaved} onBusyChange={setImporting} />
+        <PdfReview key={revision} songs={results.flatMap((result) => result.songs ?? [])} onSaved={onSaved} onBusyChange={setImporting} onReviewIncomplete={setReviewIncomplete} />
+      )}
+      {results.length > 0 && (
+        <button type="button" className="mt-5 rounded border border-slate-400 px-4 py-2 disabled:opacity-50"
+          disabled={busy || importing} onClick={finishReview}>Termina e importa altri PDF</button>
       )}
     </section>
   )

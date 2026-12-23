@@ -32,6 +32,21 @@ begin
   exception when insufficient_privilege then null;
   end;
   begin
+    delete from public.libretti where id = current_setting('test.public_id')::uuid;
+    raise exception 'Eliminazione anonima permessa';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.libretti where id = current_setting('test.draft_id')::uuid;
+    raise exception 'Eliminazione anonima della bozza permessa';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.elimina_libretto(current_setting('test.public_id')::uuid);
+    raise exception 'Eliminazione anonima tramite funzione permessa';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     perform public.salva_canto(null, 'Non salvare', '[]');
     raise exception 'Salvataggio anonimo permesso';
   exception when insufficient_privilege then null;
@@ -40,6 +55,16 @@ end
 $$;
 
 set local role authenticated;
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+begin
+  begin
+    perform public.elimina_libretto(current_setting('test.public_id')::uuid);
+    raise exception 'Eliminazione senza identità permessa';
+  exception when insufficient_privilege then null;
+  end;
+end
+$$;
 select set_config('request.jwt.claim.sub', gen_random_uuid()::text, true);
 do $$
 begin
@@ -53,6 +78,28 @@ begin
     'canti', jsonb_build_array(jsonb_build_object('id', current_setting('test.song_id'), 'versione', 'solo_testo'))
   ));
   perform public.salva_canto(null, 'Canto autenticato', '[]');
+  begin
+    delete from public.libretti where id = current_setting('test.public_id')::uuid;
+    raise exception 'Eliminazione diretta permessa';
+  exception when insufficient_privilege then null;
+  end;
+  if public.elimina_libretto(current_setting('test.public_id')::uuid) <> current_setting('test.public_id')::uuid then
+    raise exception 'Conferma eliminazione non corretta';
+  end if;
+  if exists (select 1 from public.libretti where id = current_setting('test.public_id')::uuid)
+    or exists (select 1 from public.libretto_canti where libretto_id = current_setting('test.public_id')::uuid)
+    or not exists (select 1 from public.canti_solo_testo where id = current_setting('test.song_id')::uuid) then
+    raise exception 'Eliminazione del libretto non corretta';
+  end if;
+  begin
+    perform public.elimina_libretto(current_setting('test.public_id')::uuid);
+    raise exception 'Eliminazione inesistente confermata';
+  exception when no_data_found then null;
+  end;
+  if public.elimina_libretto(current_setting('test.draft_id')::uuid) <> current_setting('test.draft_id')::uuid
+    or not exists (select 1 from public.canti_solo_testo where id = current_setting('test.song_id')::uuid) then
+    raise exception 'Eliminazione bozza non corretta';
+  end if;
   begin
     update public.canti_solo_testo set titolo = 'Modifica diretta vietata'
     where id = current_setting('test.song_id')::uuid;

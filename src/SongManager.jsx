@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import SongFields, { section } from './SongFields'
+import { useWorkStatus } from './WorkGuard'
+import { fetchAllPages, matchesTitle } from './catalog'
 
 const emptySong = () => ({ id: null, titolo: '', contenuto: [section()] })
 const buttonStyle = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
 
 async function fetchSongs() {
-  const { data, error } = await supabase
+  return fetchAllPages((from, to) => supabase
     .from('canti_solo_testo')
-    .select('id,titolo,contenuto,canti_con_accordi(contenuto)')
+    .select('id,titolo,contenuto,canti_con_accordi(contenuto)', { count: 'exact' })
     .order('titolo')
-  if (error) throw error
-  return data
+    .order('id')
+    .range(from, to))
 }
 
 export default function SongManager({ catalogVersion }) {
@@ -22,6 +24,9 @@ export default function SongManager({ catalogVersion }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [search, setSearch] = useState('')
+  const [editorOpen, setEditorOpen] = useState(false)
+  useWorkStatus('song', JSON.stringify(song) !== JSON.stringify(savedSong), saving)
 
   const loadSongs = useCallback(async () => {
     setSongs(await fetchSongs())
@@ -53,6 +58,7 @@ export default function SongManager({ catalogVersion }) {
     const selected = { id: item.id, titolo: item.titolo, contenuto: structuredClone(original) }
     setSong(selected)
     setSavedSong(selected)
+    setEditorOpen(true)
     setError('')
     setMessage('')
   }
@@ -62,6 +68,7 @@ export default function SongManager({ catalogVersion }) {
     const empty = emptySong()
     setSong(empty)
     setSavedSong(empty)
+    setEditorOpen(true)
     setError('')
     setMessage('')
   }
@@ -88,6 +95,7 @@ export default function SongManager({ catalogVersion }) {
       const empty = emptySong()
       setSong(empty)
       setSavedSong(empty)
+      setEditorOpen(false)
       setMessage('Canto salvato.')
       try {
         await loadSongs()
@@ -101,30 +109,55 @@ export default function SongManager({ catalogVersion }) {
     }
   }
 
+  const matches = songs.filter((item) => matchesTitle(item.titolo, search))
+
+  function closeEditor() {
+    if (JSON.stringify(song) !== JSON.stringify(savedSong) && !window.confirm('Abbandonare le modifiche non salvate?')) return
+    const empty = emptySong()
+    setSong(empty)
+    setSavedSong(empty)
+    setEditorOpen(false)
+    setError('')
+  }
+
   return (
-    <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="canti-title">
-      <h3 id="canti-title" className="text-xl font-semibold">Archivio canti</h3>
-      {loading && <p className="mt-2">Caricamento canti...</p>}
-      {!loading && songs.length === 0 && !error && <p className="mt-2">Nessun canto presente.</p>}
-      <ul className="mt-3 flex flex-wrap gap-2">
-        {songs.map((item) => (
-          <li key={item.id}>
-            <button type="button" className={buttonStyle} disabled={saving} onClick={() => editSong(item)}>Modifica {item.titolo}</button>
-          </li>
-        ))}
-      </ul>
-      <form className="mt-6 grid gap-4" onSubmit={save}>
+    <section className="workspace-section" aria-labelledby="canti-title">
+      <div className="section-heading">
+        <div><p className="section-kicker">Gestione</p><h3 id="canti-title">Archivio canti</h3>
+          <p>Trova un canto o aggiungine uno nuovo.</p></div>
+        <button type="button" className="primary-button" disabled={saving} onClick={newSong}>Nuovo canto</button>
+      </div>
+      {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
+      {message && <p className="mt-3" role="status">{message}</p>}
+      <div className="catalog-layout">
+        <div className="surface-card">
+          <label className="grid gap-1 font-semibold">Cerca per titolo
+            <input className="input-control" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca un canto" />
+          </label>
+          {loading && <p className="mt-3" role="status">Caricamento canti...</p>}
+          {!loading && !error && songs.length === 0 && <p className="mt-3">Nessun canto presente. Aggiungi il primo canto o importa un PDF.</p>}
+          {!loading && !error && songs.length > 0 && matches.length === 0 && <p className="mt-3">Nessun canto corrisponde alla ricerca.</p>}
+          {!loading && matches.length > 0 && <p className="mt-3 text-sm text-slate-600">{matches.length} canti trovati</p>}
+          <ul className="catalog-list">
+            {matches.map((item) => (
+              <li key={item.id}>
+                <span><strong>{item.titolo}</strong><small>{item.canti_con_accordi ? 'Testo e accordi' : 'Solo testo'}</small></span>
+                <button type="button" className={buttonStyle} disabled={saving} onClick={() => editSong(item)}>Modifica<span className="sr-only"> {item.titolo}</span></button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {editorOpen && <form className="surface-card grid gap-4" onSubmit={save}>
         <fieldset className="grid gap-4" disabled={saving}>
-        <h4 className="text-lg font-semibold">{song.id ? 'Modifica canto' : 'Nuovo canto'}</h4>
+        <div className="section-heading"><h4 className="text-lg font-semibold">{song.id ? 'Modifica canto' : 'Nuovo canto'}</h4>
+          <button type="button" className={buttonStyle} onClick={closeEditor}>Chiudi editor</button></div>
         <SongFields song={song} setSong={setSong} />
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonStyle} onClick={newSong}>Nuovo canto</button>
-          <button type="submit" className="rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" disabled={saving}>{saving ? 'Salvataggio...' : 'Salva canto'}</button>
+          <button type="submit" className="primary-button" disabled={saving}>{saving ? 'Salvataggio...' : 'Salva canto'}</button>
         </div>
-        {error && <p className="text-red-700" role="alert">{error}</p>}
-        {message && <p role="status">{message}</p>}
         </fieldset>
-      </form>
+      </form>}
+      </div>
     </section>
   )
 }

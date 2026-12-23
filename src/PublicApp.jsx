@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient'
 import SongContent from './SongContent'
 import PrintBooklet from './PrintBooklet'
 import { createBookletModel } from './bookletModel'
+import { fetchAllPages, matchesTitle } from './catalog'
 
 const button = 'rounded border border-slate-400 px-3 py-1'
 
@@ -21,24 +22,31 @@ function PublicHome() {
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione').eq('pubblicato', true).order('titolo_riga_1')
-      .then(({ data, error: failure }) => {
-        if (!active) return
-        if (failure) setError(`Impossibile caricare i libretti: ${failure.message}`)
-        else setItems(data)
-      })
+    fetchAllPages((from, to) => supabase.from('libretti')
+      .select('id,titolo_riga_1,titolo_riga_2,intestazione', { count: 'exact' })
+      .eq('pubblicato', true).order('titolo_riga_1').order('id').range(from, to))
+      .then((data) => { if (active) setItems(data) })
       .catch((failure) => { if (active) setError(`Impossibile caricare i libretti: ${failure.message}`) })
     return () => { active = false }
   }, [])
   return (
-    <section className="mt-8">
-      <h2 className="text-xl font-semibold">Libretti pubblicati</h2>
-      <a className="mt-3 inline-block underline" href="#/archivio">Consulta l'archivio generale</a>
+    <section className="workspace-section">
+      <div className="home-hero">
+        <div>
+          <p className="section-kicker">La nostra raccolta</p>
+          <h2>Cantiamo insieme</h2>
+          <p>Esplora i libretti del gruppo o trova un canto nell'archivio.</p>
+          <a className="primary-button inline-block" href="#/archivio">Esplora l'archivio <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div className="section-heading mt-8">
+        <div><p className="section-kicker">Da sfogliare</p><h2>Libretti pubblicati</h2><p>Apri un libretto per leggerlo, stamparlo o scaricarlo.</p></div>
+      </div>
       {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
-      {!items && !error && <p className="mt-3">Caricamento...</p>}
-      {items?.length === 0 && <p className="mt-3">Nessun libretto pubblicato.</p>}
-      <ul className="mt-4 grid gap-3">
-        {items?.map((item) => <li key={item.id}><a className="underline" href={`#/libretto/${item.id}`}>{item.titolo_riga_1} {item.titolo_riga_2}</a> {item.intestazione}</li>)}
+      {!items && !error && <p className="mt-3" role="status">Caricamento libretti...</p>}
+      {items?.length === 0 && <p className="surface-card">Non ci sono ancora libretti pubblicati. Intanto puoi consultare l'archivio dei canti.</p>}
+      <ul className="booklet-grid">
+        {items?.map((item) => <li key={item.id}><a className="booklet-card" href={`#/libretto/${item.id}`}><span className="section-kicker">Libretto</span><strong>{item.titolo_riga_1} {item.titolo_riga_2}</strong><span>{item.intestazione}</span><span className="booklet-link">Apri libretto →</span></a></li>)}
       </ul>
     </section>
   )
@@ -50,28 +58,30 @@ function Archive() {
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    supabase.from('canti_solo_testo').select('id,titolo,contenuto').order('titolo')
-      .then(({ data, error: failure }) => {
-        if (!active) return
-        if (failure) setError(`Impossibile caricare l'archivio: ${failure.message}`)
-        else setItems(data)
-      })
+    fetchAllPages((from, to) => supabase.from('canti_solo_testo').select('id,titolo,contenuto', { count: 'exact' }).order('titolo').order('id').range(from, to))
+      .then((data) => { if (active) setItems(data) })
       .catch((failure) => { if (active) setError(`Impossibile caricare l'archivio: ${failure.message}`) })
     return () => { active = false }
   }, [])
+  const matches = items?.filter((item) => matchesTitle(item.titolo, search))
   return (
-    <section className="mt-8">
-      <a href="#" className="underline">Torna ai libretti</a>
-      <h2 className="mt-4 text-xl font-semibold">Archivio generale</h2>
-      <label className="mt-3 grid gap-1">Cerca un canto<input className="rounded border border-slate-400 px-3 py-2" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+    <section className="workspace-section">
+      <a href="#" className="back-link">← Torna ai libretti</a>
+      <div className="section-heading mt-5"><div><p className="section-kicker">La raccolta</p><h2>Archivio generale</h2><p>Cerca un canto e aprilo per leggere il testo.</p></div></div>
+      <div className="surface-card">
+      <label className="grid gap-1 font-semibold">Cerca un canto<input type="search" className="input-control" placeholder="Cerca per titolo" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
-      {!items && !error && <p className="mt-3">Caricamento...</p>}
-      {items?.filter((item) => item.titolo.toLocaleLowerCase('it-IT').includes(search.toLocaleLowerCase('it-IT'))).map((item) => (
-        <details className="mt-4 rounded border border-slate-200 p-3" key={item.id}>
-          <summary className="font-semibold">{item.titolo}</summary>
+      {!items && !error && <p className="mt-3" role="status">Caricamento archivio...</p>}
+      {items?.length === 0 && <p className="mt-3">L'archivio non contiene ancora canti.</p>}
+      {items?.length > 0 && matches.length === 0 && <p className="mt-3">Nessun canto corrisponde alla ricerca.</p>}
+      {matches?.length > 0 && <p className="mt-3 text-sm text-slate-600">{matches.length} canti trovati</p>}
+      {matches?.map((item) => (
+        <details className="song-disclosure" key={item.id}>
+          <summary>{item.titolo}</summary>
           <div className="mt-3"><SongContent content={item.contenuto} showChords={false} /></div>
         </details>
       ))}
+      </div>
     </section>
   )
 }
@@ -124,31 +134,35 @@ function Reader({ id }) {
     }
   }
   return (
-    <section className="mt-8">
-      <a href="#" className="underline">Torna ai libretti</a>
-      <header className="mt-4">
-        <p>{booklet.intestazione}</p>
-        <h2 className="text-2xl font-bold">{booklet.titolo_riga_1}<br />{booklet.titolo_riga_2}</h2>
+    <section className="workspace-section">
+      <a href="#" className="back-link">← Torna ai libretti</a>
+      <header className="reader-heading">
+        <p className="section-kicker">{booklet.intestazione || 'Libretto'}</p>
+        <h2>{booklet.titolo_riga_1}<br />{booklet.titolo_riga_2}</h2>
         <p>{booklet.nome_gruppo}</p>
       </header>
-      <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="grid gap-1">Cerca un canto<input className="rounded border border-slate-400 px-3 py-2" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <button type="button" className={button} onClick={() => setFontSize((value) => Math.max(12, value - 2))} aria-label="Riduci dimensione testo">A−</button>
-        <button type="button" className={button} onClick={() => setFontSize((value) => Math.min(28, value + 2))} aria-label="Aumenta dimensione testo">A+</button>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={showChords} onChange={(event) => setShowChords(event.target.checked)} />Mostra accordi</label>
-      </div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className={button} onClick={exportPdf} disabled={exporting}>{exporting ? 'Generazione PDF...' : 'Scarica PDF'}</button>
-        <button type="button" className={button} onClick={() => window.print()}>Stampa Libretto</button>
+      <div className="reader-toolbar">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1">Cerca un canto<input type="search" className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+          <button type="button" className={button} onClick={() => setFontSize((value) => Math.max(12, value - 2))} aria-label="Riduci dimensione testo">A−</button>
+          <button type="button" className={button} onClick={() => setFontSize((value) => Math.min(28, value + 2))} aria-label="Aumenta dimensione testo">A+</button>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={showChords} onChange={(event) => setShowChords(event.target.checked)} />Mostra accordi</label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="primary-button" onClick={exportPdf} disabled={exporting}>{exporting ? 'Generazione PDF...' : 'Scarica PDF'}</button>
+          <button type="button" className={button} onClick={() => window.print()}>Stampa libretto</button>
+        </div>
       </div>
       {exportError && <p className="mt-3 text-red-700" role="alert">{exportError}</p>}
-      <nav className="mt-6" aria-label="Indice del libretto">
-        <h3 className="font-semibold">Indice</h3>
-        <ul className="mt-2 grid gap-1">
+      {matches.length === 0 && <p className="mt-4">Nessun canto corrisponde alla ricerca.</p>}
+      <div className="reader-layout">
+      <nav className="surface-card reader-index" aria-label="Indice del libretto">
+        <h3 className="font-semibold">Indice <span className="text-sm font-normal text-slate-600">({matches.length})</span></h3>
+        <ul className="mt-3 grid gap-2">
           {matches.map((entry) => <li key={entry.id}><button className="text-left underline" type="button" onClick={() => document.getElementById(`song-${entry.id}`)?.scrollIntoView()}>{entry.posizione}. {entry.canti_solo_testo.titolo}</button></li>)}
         </ul>
       </nav>
-      <div className="mt-8" style={{ fontSize }}>
+      <div className="surface-card reader-songs" style={{ fontSize }}>
         {matches.map((entry) => {
           const song = entry.canti_solo_testo
           const withChords = showChords && entry.versione === 'con_accordi'
@@ -160,6 +174,7 @@ function Reader({ id }) {
             </article>
           )
         })}
+      </div>
       </div>
       <PrintBooklet model={printModel} />
     </section>

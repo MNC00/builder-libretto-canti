@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient'
 import SongManager from './SongManager'
 import PdfImport from './PdfImport'
 import BookletManager from './BookletManager'
+import { useWorkGuard } from './WorkGuard'
 
 export default function AuthPanel({ session }) {
   const [email, setEmail] = useState('')
@@ -10,6 +11,8 @@ export default function AuthPanel({ session }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [catalogVersion, setCatalogVersion] = useState(0)
+  const [section, setSection] = useState('songs')
+  const { busy, confirmLeave } = useWorkGuard()
 
   async function signIn(event) {
     event.preventDefault()
@@ -27,6 +30,7 @@ export default function AuthPanel({ session }) {
   }
 
   async function signOut() {
+    if (!confirmLeave()) return
     setPending(true)
     setError('')
     try {
@@ -45,12 +49,18 @@ export default function AuthPanel({ session }) {
         <h2 id="gestione-titolo" className="text-xl font-semibold">Gestione</h2>
         <p className="mt-2">Accesso effettuato come {session.user.email}.</p>
         {error && <p className="mt-4 text-red-700" role="alert">{error}</p>}
-        <button className="mt-4 rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" onClick={signOut} disabled={pending}>
+        <button className="mt-4 rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" onClick={signOut} disabled={pending || busy}>
           Esci
         </button>
-        <SongManager catalogVersion={catalogVersion} />
-        <PdfImport onSaved={() => setCatalogVersion((value) => value + 1)} />
-        <BookletManager catalogVersion={catalogVersion} />
+        <nav className="management-nav" aria-label="Sezioni di gestione">
+          {[['songs', 'Archivio canti'], ['import', 'Importa PDF'], ['booklets', 'Libretti']].map(([id, label]) => (
+            <button type="button" key={id} disabled={busy} aria-current={section === id ? 'page' : undefined}
+              onClick={() => { if (section !== id && confirmLeave()) setSection(id) }}>{label}</button>
+          ))}
+        </nav>
+        {section === 'songs' && <SongManager catalogVersion={catalogVersion} />}
+        {section === 'import' && <PdfImport onSaved={() => setCatalogVersion((value) => value + 1)} />}
+        {section === 'booklets' && <BookletManager catalogVersion={catalogVersion} />}
       </section>
     )
   }
