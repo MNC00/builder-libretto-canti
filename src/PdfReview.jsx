@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { chooseUnresolvedDuplicates, findDuplicateMatches, formatDuplicateScores, hasChords, hasDuplicate } from './duplicates'
-import { reviewNeedsRecovery, toggleExclusion, updateReviewedSong } from './pdfReviewState'
+import { formatReplacementConflict, getReplacementConflicts, reviewNeedsRecovery, toggleExclusion, updateReviewedSong } from './pdfReviewState'
 import SongFields, { editorContentError } from './SongFields'
 import { fetchAllPages } from './catalog'
 import SongComparison from './SongComparison'
@@ -39,10 +39,13 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
   const failedCount = candidates.filter((candidate) => candidate.status === 'error').length
   const incomplete = reviewNeedsRecovery(candidates, error)
   const missingTextCount = candidates.filter((candidate) => candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song)).length
+  const conflicts = getReplacementConflicts(candidates, archive)
+  const conflictIndices = new Set(conflicts.flatMap((conflict) => conflict.indices))
   const matches = candidates.map((candidate, index) => ({ candidate, index })).filter(({ candidate, index }) => {
     if (!candidate.song.titolo.toLocaleLowerCase('it-IT').includes(search.trim().toLocaleLowerCase('it-IT'))) return false
     if (filter === 'duplicates') return hasDuplicate(duplicates[index])
     if (filter === 'unresolved') return candidate.status !== 'saved' && !candidate.choice && hasDuplicate(duplicates[index])
+    if (filter === 'conflicts') return conflictIndices.has(index)
     if (filter === 'excluded') return candidate.status !== 'saved' && candidate.choice === 'exclude'
     if (filter === 'errors') return candidate.status === 'error' || (candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song))
     return true
@@ -106,6 +109,11 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
       const latestArchive = await getArchive()
       setArchive(latestArchive)
       const latestDuplicates = findDuplicateMatches(candidates.map((candidate) => candidate.song), latestArchive)
+      if (getReplacementConflicts(candidates, latestArchive).length > 0) {
+        setFilter('conflicts')
+        setSearch('')
+        return
+      }
       const incomplete = candidates.some((candidate, index) =>
         candidate.status !== 'saved' && hasDuplicate(latestDuplicates[index]) && !candidate.choice,
       )
@@ -113,11 +121,6 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
         setFilter('unresolved')
         setSearch('')
         setError('Scegli cosa fare per ogni possibile duplicato prima di importare.')
-        return
-      }
-      const replacementIds = candidates.filter((candidate) => candidate.status !== 'saved' && candidate.choice === 'replace' && candidate.targetId).map((candidate) => candidate.targetId)
-      if (new Set(replacementIds).size !== replacementIds.length) {
-        setError('Più canti sostituiscono lo stesso elemento: scegli una sola sostituzione per ciascun canto in archivio.')
         return
       }
       for (let index = 0; index < candidates.length; index += 1) {
@@ -163,7 +166,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
         setFilter('errors')
         setSearch('')
       } else if (completed) {
-        setFilter((previous) => previous === 'errors' || previous === 'unresolved' ? 'all' : previous)
+        setFilter((previous) => previous === 'errors' || previous === 'unresolved' || previous === 'conflicts' ? 'all' : previous)
       }
       setProgress(null)
       setBusy(false)
@@ -180,6 +183,12 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
           {candidates.length} proposti · {ready ? `${duplicateCount} possibili duplicati · ${unresolved} da decidere` : 'Controllo duplicati in corso...'} · {savedCount} importati · {excludedCount} esclusi{missingTextCount > 0 && ` · ${missingTextCount} senza testo`}{failedCount > 0 && ` · ${failedCount} con errori`}
         </p>
       </div>
+      {conflicts.length > 0 && (
+        <div role="alert" className="text-red-700">
+          {conflicts.map((conflict) => <p key={conflict.targetId}>{formatReplacementConflict(conflict, candidates)}</p>)}
+          <p>Scegli una sola sostituzione per ciascun canto in archivio.</p>
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">Cerca per titolo
           <input className="rounded border border-slate-400 px-3 py-2" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -189,6 +198,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
             <option value="all">Tutti i canti</option>
             <option value="duplicates">Possibili duplicati</option>
             <option value="unresolved">Duplicati senza scelta</option>
+            <option value="conflicts">Conflitti ({conflictIndices.size})</option>
             <option value="excluded">Canti esclusi</option>
             <option value="errors">Da correggere / errori</option>
           </select>
@@ -215,7 +225,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
           const isOpen = expanded.has(index)
           const setSong = (change) => update(index, (item) => updateReviewedSong(item, change))
           return (
-            <article className={`rounded border p-3 ${hasDuplicate(duplicate) ? 'border-amber-400 bg-amber-50' : 'border-slate-300'}`} key={candidate.requestId}>
+            <article className={`rounded border p-3 ${conflictIndices.has(index) ? 'border-red-600 bg-red-50' : hasDuplicate(duplicate) ? 'border-amber-400 bg-amber-50' : 'border-slate-300'}`} key={candidate.requestId}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h5 className="font-semibold">{index + 1}. {candidate.song.titolo || 'Senza titolo'}</h5>
                 <div className="flex flex-wrap items-center gap-2 text-sm">

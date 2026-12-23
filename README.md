@@ -128,6 +128,8 @@ arresto inatteso non sono recuperabili.
    o importare un nuovo canto. La sostituzione massiva
    seleziona gli abbinamenti non ambigui da solo testo a con accordi, anche
    nascosti dai filtri, e può modificare scelte precedenti.
+   Se più proposte sostituiscono lo stesso canto, il filtro **Conflitti**
+   mostra le card coinvolte: scegliere una sola sostituzione per canto.
    Selezionare **Importa Tutto** per salvare. Eventuali errori restano visibili
    e i canti non salvati possono essere riprovati.
 4. Scegliere **Termina e importa altri PDF** per chiudere la revisione e
