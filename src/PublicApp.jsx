@@ -4,7 +4,10 @@ import SongContent from './SongContent'
 import PrintBooklet from './PrintBooklet'
 import ExportControls from './ExportControls'
 import { createBookletModel } from './bookletModel'
-import { fetchAllPages, matchesTitle } from './catalog'
+import { catalogResults, fetchAllPages, fetchCatalog } from './catalog'
+import CatalogControls from './CatalogControls'
+import QrButton from './QrButton'
+import { keepScreenAwake, startAutoScroll } from './stageMode'
 
 const button = 'rounded border border-slate-400 px-3 py-1'
 
@@ -47,7 +50,7 @@ function PublicHome() {
       {!items && !error && <p className="mt-3" role="status">Caricamento libretti...</p>}
       {items?.length === 0 && <p className="surface-card">Non ci sono ancora libretti pubblicati. Intanto puoi consultare l'archivio dei canti.</p>}
       <ul className="booklet-grid">
-        {items?.map((item) => <li key={item.id}><a className="booklet-card" href={`#/libretto/${item.id}`}><span className="section-kicker">Libretto</span><strong>{item.titolo_riga_1} {item.titolo_riga_2}</strong><span>{item.intestazione}</span><span className="booklet-link">Apri libretto →</span></a></li>)}
+        {items?.map((item) => <li key={item.id}><a className="booklet-card" href={`#/libretto/${item.id}`}><span className="section-kicker">Libretto</span><strong>{item.titolo_riga_1} {item.titolo_riga_2}</strong><span>{item.intestazione}</span><span className="booklet-link">Apri libretto →</span></a><div className="mt-2"><QrButton id={item.id} /></div></li>)}
       </ul>
     </section>
   )
@@ -56,29 +59,33 @@ function PublicHome() {
 function Archive() {
   const [items, setItems] = useState(null)
   const [search, setSearch] = useState('')
+  const [type, setType] = useState('all')
+  const [letter, setLetter] = useState('')
+  const [sort, setSort] = useState('title')
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    fetchAllPages((from, to) => supabase.from('canti_solo_testo').select('id,titolo,contenuto', { count: 'exact' }).order('titolo').order('id').range(from, to))
+    fetchCatalog(supabase, true)
       .then((data) => { if (active) setItems(data) })
       .catch((failure) => { if (active) setError(`Impossibile caricare l'archivio: ${failure.message}`) })
     return () => { active = false }
   }, [])
-  const matches = items?.filter((item) => matchesTitle(item.titolo, search))
+  const { items: matches, counts, letters } = catalogResults(items ?? [], { search, type, letter, sort })
   return (
     <section className="workspace-section">
       <a href="#" className="back-link">← Torna ai libretti</a>
       <div className="section-heading mt-5"><div><p className="section-kicker">La raccolta</p><h2>Archivio generale</h2><p>Cerca un canto e aprilo per leggere il testo.</p></div></div>
       <div className="surface-card">
-      <label className="grid gap-1 font-semibold">Cerca un canto<input type="search" className="input-control" placeholder="Cerca per titolo" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+      <CatalogControls {...{ search, setSearch, type, setType, letter, setLetter, sort, setSort, counts, letters }} />
       {error && <p className="mt-3 text-red-700" role="alert">{error}</p>}
       {!items && !error && <p className="mt-3" role="status">Caricamento archivio...</p>}
       {items?.length === 0 && <p className="mt-3">L'archivio non contiene ancora canti.</p>}
       {items?.length > 0 && matches.length === 0 && <p className="mt-3">Nessun canto corrisponde alla ricerca.</p>}
       {matches?.length > 0 && <p className="mt-3 text-sm text-slate-600">{matches.length} canti trovati</p>}
-      {matches?.map((item) => (
+      {matches.map((item) => (
         <details className="song-disclosure" key={item.id}>
-          <summary>{item.titolo}</summary>
+          <summary>{item.titolo} <span className="text-sm">· {item.canti_con_accordi ? 'Accordi' : 'Solo testo'} · {item.usageCount} libretti</span></summary>
+          {item.excerpt && <p className="mt-2 text-sm text-slate-600">{item.excerpt}</p>}
           <div className="mt-3"><SongContent content={item.contenuto} showChords={false} /></div>
         </details>
       ))}
@@ -93,16 +100,29 @@ function Reader({ id }) {
   const [search, setSearch] = useState('')
   const [fontSize, setFontSize] = useState(16)
   const [showChords, setShowChords] = useState(true)
+  const [transpose, setTranspose] = useState(0)
+  const [stage, setStage] = useState(false)
+  const [scrollSpeed, setScrollSpeed] = useState(0)
   const [exportError, setExportError] = useState('')
   const [exporting, setExporting] = useState(false)
   const [exportOptions, setExportOptions] = useState(false)
   const [exportFormat, setExportFormat] = useState('a4')
 
   useEffect(() => {
+    if (!stage) return undefined
+    return keepScreenAwake(navigator, document)
+  }, [stage])
+
+  useEffect(() => {
+    if (!stage || !scrollSpeed) return undefined
+    return startAutoScroll(window, scrollSpeed)
+  }, [stage, scrollSpeed])
+
+  useEffect(() => {
     let active = true
     setBooklet(null)
     setError('')
-    supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,modalita,libretto_canti(id,posizione,versione,canti_solo_testo(id,titolo,contenuto,canti_con_accordi(contenuto)))')
+    supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,modalita,libretto_canti(id,posizione,versione,momento,canti_solo_testo(id,titolo,contenuto,canti_con_accordi(contenuto)))')
       .eq('id', id).eq('pubblicato', true).maybeSingle()
       .then(({ data, error: failure }) => {
         if (!active) return
@@ -152,7 +172,7 @@ function Reader({ id }) {
     }
   }
   return (
-    <section className="workspace-section">
+    <section className={`workspace-section ${stage ? 'stage-mode' : ''}`}>
       <a href="#" className="back-link">← Torna ai libretti</a>
       <header className="reader-heading">
         <p className="section-kicker">{booklet.intestazione || 'Libretto'}</p>
@@ -165,8 +185,22 @@ function Reader({ id }) {
           <button type="button" className={button} onClick={() => setFontSize((value) => Math.max(12, value - 2))} aria-label="Riduci dimensione testo">A−</button>
           <button type="button" className={button} onClick={() => setFontSize((value) => Math.min(28, value + 2))} aria-label="Aumenta dimensione testo">A+</button>
           <label className="flex items-center gap-2"><input type="checkbox" checked={showChords} onChange={(event) => setShowChords(event.target.checked)} />Mostra accordi</label>
+          <div className="flex items-center gap-2" aria-label="Trasposizione">
+            <button type="button" className={button} aria-label="Abbassa di un semitono" onClick={() => setTranspose((value) => value - 1)}>−1</button>
+            <button type="button" className={button} aria-label="Ripristina tonalità originale" onClick={() => setTranspose(0)}>0</button>
+            <button type="button" className={button} aria-label="Alza di un semitono" onClick={() => setTranspose((value) => value + 1)}>+1</button>
+            <span aria-live="polite">{transpose > 0 ? '+' : ''}{transpose}</span>
+          </div>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={stage} onChange={(event) => {
+            setStage(event.target.checked)
+            if (!event.target.checked) setScrollSpeed(0)
+          }} />Modalità Leggio</label>
+          {stage && <label className="grid gap-1 text-sm">Velocità scorrimento: {scrollSpeed}
+            <input type="range" min="0" max="120" step="5" value={scrollSpeed} onChange={(event) => setScrollSpeed(Number(event.target.value))} />
+          </label>}
         </div>
         <ExportControls open={exportOptions} onToggle={() => setExportOptions(!exportOptions)} format={exportFormat} onFormat={setExportFormat} onExport={exportPdf} exporting={exporting} />
+        <QrButton id={id} />
       </div>
       {exportError && <p className="mt-3 text-red-700" role="alert">{exportError}</p>}
       {matches.length === 0 && <p className="mt-4">Nessun canto corrisponde alla ricerca.</p>}
@@ -183,8 +217,9 @@ function Reader({ id }) {
           const renderedSong = printModel.songs.find((item) => item.id === entry.id)
           return (
             <article id={`song-${entry.id}`} key={entry.id} className="mb-8">
+              {renderedSong.moment && <p className="mb-1 text-sm font-semibold">{renderedSong.moment}</p>}
               <h3 className="mb-3 font-bold">{entry.posizione}. {song.titolo.toLocaleUpperCase('it-IT')}</h3>
-              <SongContent content={renderedSong.content} showChords={renderedSong.chords} />
+              <SongContent content={renderedSong.content} showChords={renderedSong.chords} transpose={transpose} />
             </article>
           )
         })}

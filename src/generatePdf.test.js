@@ -11,6 +11,27 @@ async function fonts() {
   return { normal: values[0], bold: values[1], italic: values[2], boldItalic: values[3] }
 }
 
+test('mantiene il momento sopra il titolo nei PDF A4 e opuscolo', async () => {
+  const song = { id: 'one', number: 1, title: 'Canto unico', moment: 'Ingresso', content: [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'Testo' }]] }] }
+  const model = { heading: '', title1: 'Titolo', title2: '', group: '', songs: [song], index: [song] }
+  for (const format of ['a4', 'booklet']) {
+    const loading = getDocument({ data: new Uint8Array(await generatePdf(model, await fonts(), format)), useSystemFonts: true })
+    const document = await loading.promise
+    let found = false
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+      const items = (await (await document.getPage(pageNumber)).getTextContent()).items
+      const moment = items.find((item) => item.str === 'Ingresso')
+      const title = items.find((item) => item.str === '1. CANTO UNICO')
+      if (moment && title) {
+        assert.ok(moment.transform[5] > title.transform[5])
+        found = true
+      }
+    }
+    assert.ok(found, format)
+    await loading.destroy()
+  }
+})
+
 test('genera PDF A4 con copertina, strofe indivise, accenti e indice finale', async () => {
   const songs = Array.from({ length: 35 }, (_, index) => ({
     id: String(index), number: index + 1, title: `Canto ${String(35 - index).padStart(2, '0')}`,

@@ -2,21 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
 import SongFields, { section, editorContentError } from './SongFields'
 import { useWorkStatus } from './WorkGuard'
-import { fetchAllPages, matchesTitle } from './catalog'
+import { catalogResults, fetchAllPages, fetchCatalog, matchesTitle } from './catalog'
 import { deleteSongRecord, mergeSongRecords } from './songApi'
 import { titleSimilarity } from './duplicates'
 import SongComparison from './SongComparison'
+import CatalogControls from './CatalogControls'
+import SongPreview from './SongPreview'
 
 const emptySong = () => ({ id: null, titolo: '', contenuto: [section()] })
 const buttonStyle = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
 
 async function fetchSongs() {
-  return fetchAllPages((from, to) => supabase
-    .from('canti_solo_testo')
-    .select('id,titolo,contenuto,canti_con_accordi(contenuto)', { count: 'exact' })
-    .order('titolo')
-    .order('id')
-    .range(from, to))
+  return fetchCatalog(supabase)
 }
 
 export default function SongManager({ catalogVersion }) {
@@ -28,6 +25,10 @@ export default function SongManager({ catalogVersion }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
+  const [type, setType] = useState('all')
+  const [letter, setLetter] = useState('')
+  const [sort, setSort] = useState('title')
+  const [preview, setPreview] = useState(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [focusEditor, setFocusEditor] = useState(0)
   const [comparison, setComparison] = useState(null)
@@ -194,7 +195,7 @@ export default function SongManager({ catalogVersion }) {
     }
   }
 
-  const matches = songs.filter((item) => matchesTitle(item.titolo, search))
+  const { items: matches, counts, letters } = catalogResults(songs, { search, type, letter, sort })
   const first = songs.find((item) => item.id === comparison?.id)
   const second = songs.find((item) => item.id === comparison?.otherId)
   const suggestions = first ? songs.filter((item) => item.id !== first.id)
@@ -222,9 +223,7 @@ export default function SongManager({ catalogVersion }) {
       {message && <p className="mt-3" role="status">{message}</p>}
       <div className="catalog-layout">
         <div className="surface-card">
-          <label className="grid gap-1 font-semibold">Cerca per titolo
-            <input className="input-control" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca un canto" />
-          </label>
+          <CatalogControls {...{ search, setSearch, type, setType, letter, setLetter, sort, setSort, counts, letters }} management />
           {loading && <p className="mt-3" role="status">Caricamento canti...</p>}
           {!loading && !error && songs.length === 0 && <p className="mt-3">Nessun canto presente. Aggiungi il primo canto o importa un PDF.</p>}
           {!loading && !error && songs.length > 0 && matches.length === 0 && <p className="mt-3">Nessun canto corrisponde alla ricerca.</p>}
@@ -232,7 +231,7 @@ export default function SongManager({ catalogVersion }) {
           <ul className="catalog-list">
             {matches.map((item) => (
               <li key={item.id}>
-                <span><strong>{item.titolo}</strong><small>{item.canti_con_accordi ? 'Testo e accordi' : 'Solo testo'}</small></span>
+                <span><button type="button" className="text-left font-semibold underline" onClick={() => setPreview(item)}>{item.titolo}</button><small>{item.canti_con_accordi ? 'Accordi' : 'Solo testo'} · {item.usageCount} libretti</small>{item.excerpt && <small>{item.excerpt}</small>}</span>
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" className={buttonStyle} disabled={saving} onClick={() => editSong(item)}>Modifica<span className="sr-only"> {item.titolo}</span></button>
                   <button type="button" className={buttonStyle} disabled={saving} onClick={() => { setComparison({ id: item.id, otherId: '' }); setComparisonSearch('') }}>Confronta / Unisci<span className="sr-only"> {item.titolo}</span></button>
@@ -253,6 +252,7 @@ export default function SongManager({ catalogVersion }) {
         </fieldset>
       </form>}
       </div>
+      {preview && <SongPreview song={preview} onClose={() => setPreview(null)} />}
       {first && <section className="surface-card mt-4" aria-labelledby="compare-songs-title">
         <div className="section-heading">
           <h4 id="compare-songs-title" className="text-lg font-semibold">Confronta / Unisci: {first.titolo}</h4>

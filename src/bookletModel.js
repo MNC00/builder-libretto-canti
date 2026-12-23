@@ -1,3 +1,16 @@
+export function copyBookletPayload(booklet) {
+  return {
+    titolo_riga_1: `Copia di ${booklet.titolo_riga_1}`,
+    titolo_riga_2: booklet.titolo_riga_2,
+    intestazione: booklet.intestazione,
+    nome_gruppo: booklet.nome_gruppo,
+    pubblicato: false,
+    modalita: booklet.modalita,
+    canti: [...booklet.libretto_canti].sort((a, b) => a.posizione - b.posizione)
+      .map((entry) => ({ id: entry.canto_id, versione: entry.versione, momento: entry.momento ?? null })),
+  }
+}
+
 export function bookletSongOptions(catalog, mode) {
   return catalog.flatMap((song) => {
     const options = []
@@ -28,7 +41,7 @@ export function createBookletModel(booklet, showChords) {
     const chords = showChords && enabled && Boolean(song.canti_con_accordi)
     const content = chords ? song.canti_con_accordi?.contenuto : song.contenuto
     if (!Array.isArray(content)) throw new Error(`La versione richiesta di ${song.titolo} non è disponibile.`)
-    return { id: entry.id, number: entry.posizione, title: song.titolo, content, chords }
+    return { id: entry.id, number: entry.posizione, title: song.titolo, moment: entry.momento ?? '', content, chords }
   })
   return {
     title1: booklet.titolo_riga_1,

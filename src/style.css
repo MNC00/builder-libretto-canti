@@ -366,6 +366,22 @@ body {
     margin-bottom: 0;
   }
 
+  .stage-mode {
+    background: #101318;
+    color: #fff;
+    border-radius: .9rem;
+    padding: 1rem;
+  }
+
+  .stage-mode .reader-toolbar, .stage-mode .surface-card {
+    background: #1c222b;
+    color: #fff;
+    border-color: #9aa8b8;
+  }
+
+  .stage-mode .input-control { background: #fff; color: #111827; }
+  .stage-mode .section-kicker, .stage-mode .text-slate-600, .stage-mode .back-link { color: #d3e2f5; }
+
   @media (max-width: 700px) {
     .reader-layout {
       grid-template-columns: minmax(0, 1fr);
@@ -471,6 +487,7 @@ body {
     break-after: avoid;
   }
   .print-songs h2 { margin: 0 0 3mm; }
+  .print-moment { margin: 0 0 1mm; font-weight: bold; break-after: avoid; overflow-wrap: anywhere; }
   .print-songs .song-section {
     break-inside: avoid;
     overflow-wrap: anywhere;

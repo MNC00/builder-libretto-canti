@@ -51,15 +51,23 @@ Le migrazioni si trovano in `supabase/migrations`. Non pubblicare l'intera
 configurazione locale con `supabase config push` senza prima controllare
 `npx supabase config diff`: potrebbe modificare altre impostazioni remote.
 Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
+Prima di distribuire le funzionalità dei momenti applicare anche la migrazione
+`20261223190003_booklet_moments.sql` seguendo la procedura sopra.
 
 ## Navigazione e libretti
 
 - Dalla home aprire un libretto pubblicato oppure **Esplora l'archivio** per
   cercare un canto e leggerne il testo. Nel libretto usare l'indice, la
   ricerca e i controlli di lettura.
+- Negli archivi usare filtri con conteggi, ricerca nel titolo o nel testo,
+  iniziali A-Z e ordinamento. In gestione è disponibile anche **Mai usati**;
+  cliccare un titolo per l'anteprima con accordi. I conteggi dei libretti
+  nell'archivio pubblico includono solo quelli pubblicati.
 - In **Gestione**, accedere con email e password e scegliere **Archivio
-  canti**, **Importa PDF** o **Libretti**. L'archivio consente di cercare i
-  titoli e aprire esplicitamente l'editor con **Modifica**.
+  canti**, **Importa PDF** o **Libretti**. Aprire l'editor con **Modifica**.
+- **Esporta Backup JSON** scarica canti, libretti e relative scalette, incluse
+  le bozze. L'esportazione non è uno snapshot transazionale: evitare modifiche
+  durante il download. Non è previsto il ripristino automatico.
 - Nell'editor scrivere o incollare il canto. Selezionare le righe e scegliere
   **Strofa**, **Ritornello** o **Parte speciale**; selezionare un accordo e
   usare **Accordo / testo** per distinguerlo o riportarlo a testo. Usare
@@ -88,7 +96,10 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
   vengono convertite quando possibile; i canti senza accordi sono rimossi
   dalla scaletta dei musicisti solo dopo conferma. Riordinare trascinando
   o con le frecce. Applicare la migrazione `booklet_song_modes`.
-  Salvare come bozza oppure scegliere **Pubblica libretto**.
+  Per ogni canto si può indicare un momento facoltativo. Salvare come bozza
+  oppure scegliere **Pubblica libretto**; **Duplica** crea una nuova bozza.
+- Su un libretto pubblicato, **QR Code** mostra il collegamento diretto e
+  permette di scaricarlo come PNG.
 - Per cancellare una bozza o un libretto pubblicato usare **Elimina** e
   confermare: l'operazione è definitiva, ma non elimina i canti. Un libretto
   pubblicato eliminato non è più consultabile pubblicamente. La funzione
@@ -134,6 +145,9 @@ Aprire un libretto pubblicato dalla home. **Mostra accordi** determina se gli
 accordi delle versioni selezionate sono presenti anche nella stampa e nel PDF.
 La ricerca e la dimensione del testo modificano solo la lettura digitale:
 stampa e PDF contengono sempre l'intero libretto.
+I controlli di trasposizione modificano gli accordi solo nella lettura; **0**
+ripristina la tonalità. **Modalità Leggio** attiva il tema scuro, tenta di
+mantenere acceso lo schermo e consente di regolare lo scorrimento automatico.
 
 - **Stampa / Scarica PDF** apre la scelta fra standard A4 verticale e opuscolo.
 - **Scarica PDF** salva il formato scelto. L'opuscolo usa fogli A4 orizzontali:

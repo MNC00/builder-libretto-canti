@@ -4,6 +4,7 @@ import SongManager from './SongManager'
 import PdfImport from './PdfImport'
 import BookletManager from './BookletManager'
 import { useWorkGuard } from './WorkGuard'
+import { downloadBackup } from './backup'
 
 export default function AuthPanel({ session }) {
   const [email, setEmail] = useState('')
@@ -43,6 +44,14 @@ export default function AuthPanel({ session }) {
     }
   }
 
+  async function exportBackup() {
+    setPending(true)
+    setError('')
+    try { await downloadBackup(supabase) }
+    catch (failure) { setError(`Backup non riuscito: ${failure.message}`) }
+    finally { setPending(false) }
+  }
+
   if (session) {
     return (
       <section className="mt-8" aria-labelledby="gestione-titolo">
@@ -51,6 +60,9 @@ export default function AuthPanel({ session }) {
         {error && <p className="mt-4 text-red-700" role="alert">{error}</p>}
         <button className="mt-4 rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" onClick={signOut} disabled={pending || busy}>
           Esci
+        </button>
+        <button type="button" className="ml-2 mt-4 rounded border border-slate-400 px-4 py-2 disabled:opacity-50" onClick={exportBackup} disabled={pending || busy}>
+          {pending ? 'Attendere...' : 'Esporta Backup JSON'}
         </button>
         <nav className="management-nav" aria-label="Sezioni di gestione">
           {[['songs', 'Archivio canti'], ['import', 'Importa PDF'], ['booklets', 'Libretti']].map(([id, label]) => (

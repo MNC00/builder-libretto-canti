@@ -12,6 +12,7 @@ export default function PrintBooklet({ model }) {
       <section className="print-songs">
         {model.songs.map((song) => (
           <article key={song.id}>
+            {song.moment && <p className="print-moment">{song.moment}</p>}
             <h2>{song.number}. {song.title.toLocaleUpperCase('it-IT')}</h2>
             <SongContent content={song.content} showChords={song.chords} />
           </article>

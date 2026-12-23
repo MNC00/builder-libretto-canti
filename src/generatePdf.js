@@ -153,7 +153,9 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
   if (model.songs.length) nextPage()
   for (const song of model.songs) {
     const title = wrap([{ text: `${song.number}. ${song.title.toLocaleUpperCase('it-IT')}`, bold: true }], fonts.bold, fonts.bold, columnWidth)
-    ensure(title.length * lineHeight + lineHeight)
+    const moment = song.moment ? wrap([{ text: song.moment, bold: true }], fonts.bold, fonts.bold, columnWidth) : []
+    ensure((moment.length + title.length + 1) * lineHeight)
+    drawWrapped(moment)
     drawWrapped(title)
     y -= 3
     for (const section of song.content) {
