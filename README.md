@@ -93,9 +93,10 @@ Prima di distribuire le funzionalità dei momenti applicare anche la migrazione
   del titolo e cercare e selezionare più canti prima di usare **Aggiungi
   selezionati**. Scegliere **solo testi**, **musicisti** (solo canti con
   accordi) o **misto** (entrambe le versioni). Cambiando modalità, le versioni
-  vengono convertite quando possibile; i canti senza accordi sono rimossi
-  dalla scaletta dei musicisti solo dopo conferma. Riordinare trascinando
-  o con le frecce. Applicare la migrazione `booklet_song_modes`.
+  vengono verificate nell'archivio e convertite quando disponibili, mantenendo
+  ordine e momenti. I titoli senza la versione richiesta sono rimossi solo
+  dopo conferma; passando a misto le versioni restano invariate. Riordinare
+  trascinando o con le frecce. Applicare la migrazione `booklet_song_modes`.
   Per ogni canto si può indicare un momento facoltativo. Salvare come bozza
   oppure scegliere **Pubblica libretto**; **Duplica** crea una nuova bozza.
 - Su un libretto pubblicato, **QR Code** mostra il collegamento diretto e

@@ -3,17 +3,21 @@ import { supabase } from './supabaseClient'
 import { useWorkStatus } from './WorkGuard'
 import { fetchAllPages, matchesTitle } from './catalog'
 import { deleteBookletRecord } from './bookletApi'
-import { bookletSongOptions, convertBookletSongs, copyBookletPayload } from './bookletModel'
+import { bookletSongOptions, convertBookletSongs, copyBookletPayload, formatBookletRemovalConfirmation } from './bookletModel'
 import QrButton from './QrButton'
 
 const button = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
 const field = 'rounded border border-slate-400 px-3 py-2'
 const emptyBooklet = () => ({ id: null, titolo_riga_1: '', titolo_riga_2: '', intestazione: '', nome_gruppo: '', pubblicato: false, modalita: 'solo_testo', canti: [] })
 
+function loadSongs() {
+  return fetchAllPages((from, to) => supabase.from('canti_solo_testo').select('id,titolo,canti_con_accordi(canto_id)', { count: 'exact' }).order('titolo').order('id').range(from, to))
+}
+
 async function loadData() {
   const [booklets, songs] = await Promise.all([
     fetchAllPages((from, to) => supabase.from('libretti').select('id,titolo_riga_1,titolo_riga_2,intestazione,nome_gruppo,pubblicato,modalita,libretto_canti(id,canto_id,posizione,versione,momento)', { count: 'exact' }).order('created_at').order('id').range(from, to)),
-    fetchAllPages((from, to) => supabase.from('canti_solo_testo').select('id,titolo,canti_con_accordi(canto_id)', { count: 'exact' }).order('titolo').order('id').range(from, to)),
+    loadSongs(),
   ])
   return { booklets, songs }
 }
@@ -28,6 +32,7 @@ export default function BookletManager({ catalogVersion }) {
   const [loading, setLoading] = useState(true)
   const [dragged, setDragged] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [checkingMode, setCheckingMode] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const dirty = JSON.stringify(booklet) !== JSON.stringify(baseline) || selectedSongs.length > 0
@@ -73,11 +78,28 @@ export default function BookletManager({ catalogVersion }) {
     setError('')
   }
 
-  function changeMode(mode) {
-    const converted = convertBookletSongs(booklet.canti, data.songs, mode)
-    if (converted.removed.length && !window.confirm(`${converted.removed.length} canti senza accordi saranno rimossi dalla scaletta. Continuare?`)) return
-    setBooklet((previous) => ({ ...previous, modalita: mode, canti: converted.songs }))
-    setSelectedSongs([])
+  async function changeMode(mode) {
+    if (mode === 'misto' || booklet.canti.length === 0) {
+      setBooklet((previous) => ({ ...previous, modalita: mode }))
+      setSelectedSongs([])
+      return
+    }
+    setBusy(true)
+    setCheckingMode(true)
+    setError('')
+    try {
+      const songs = await loadSongs()
+      const converted = convertBookletSongs(booklet.canti, songs, mode)
+      if (converted.removed.length && !window.confirm(formatBookletRemovalConfirmation(converted.removed, songs, data.songs, mode))) return
+      setData((previous) => ({ ...previous, songs }))
+      setBooklet((previous) => ({ ...previous, modalita: mode, canti: converted.songs }))
+      setSelectedSongs([])
+    } catch (failure) {
+      setError(`Impossibile verificare le versioni dei canti: ${failure.message}`)
+    } finally {
+      setCheckingMode(false)
+      setBusy(false)
+    }
   }
 
   function closeEditor() {
@@ -211,6 +233,7 @@ export default function BookletManager({ catalogVersion }) {
         ))}
         <fieldset className="grid gap-2">
           <legend className="font-semibold">Tipo di libretto</legend>
+          {checkingMode && <p role="status">Verifica delle versioni dei canti...</p>}
           {[
             ['solo_testo', 'Libretto con solo testi'],
             ['musicisti', 'Libretto per musicisti'],

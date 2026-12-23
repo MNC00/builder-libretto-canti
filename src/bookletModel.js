@@ -22,14 +22,22 @@ export function bookletSongOptions(catalog, mode) {
 
 export function convertBookletSongs(songs, catalog, mode) {
   if (mode === 'misto') return { songs, removed: [] }
-  const withChords = new Set(catalog.filter((song) => song.canti_con_accordi).map((song) => song.id))
-  const removed = mode === 'musicisti' ? songs.filter((song) => !withChords.has(song.id)) : []
+  const available = new Set(catalog.filter((song) => mode !== 'musicisti' || song.canti_con_accordi).map((song) => song.id))
+  const removed = songs.filter((song) => !available.has(song.id))
   return {
-    songs: songs.filter((song) => !removed.includes(song)).map((song) => ({
+    songs: songs.filter((song) => available.has(song.id)).map((song) => ({
       ...song, versione: mode === 'musicisti' ? 'con_accordi' : 'solo_testo',
     })),
     removed,
   }
+}
+
+export function formatBookletRemovalConfirmation(removed, catalog, previousCatalog, mode) {
+  const titles = new Map(previousCatalog.map((song) => [song.id, song.titolo]))
+  catalog.forEach((song) => titles.set(song.id, song.titolo))
+  const version = mode === 'musicisti' ? 'con accordi' : 'solo testo'
+  const list = removed.map((song) => `- ${titles.get(song.id) ?? `Canto non disponibile (${song.id})`}`).join('\n')
+  return `I seguenti canti non hanno la versione ${version} e saranno rimossi dalla scaletta:\n${list}\n\nContinuare?`
 }
 
 export function createBookletModel(booklet, showChords) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { deepStrictEqual } from 'node:assert'
-import { bookletSongOptions, convertBookletSongs, copyBookletPayload, createBookletModel } from './bookletModel.js'
+import { bookletSongOptions, convertBookletSongs, copyBookletPayload, createBookletModel, formatBookletRemovalConfirmation } from './bookletModel.js'
 
 test('copia i momenti di ogni occorrenza in una nuova bozza indipendente', () => {
   const booklet = { titolo_riga_1: 'Titolo', titolo_riga_2: 'Due', intestazione: 'Luogo', nome_gruppo: 'Gruppo', pubblicato: true, modalita: 'misto', libretto_canti: [
@@ -36,6 +36,46 @@ test('offre le versioni appropriate e converte la scaletta per modalità', () =>
   deepStrictEqual(musicians.songs.map((song) => song.versione), ['con_accordi', 'con_accordi'])
   deepStrictEqual(musicians.removed.map((song) => song.id), ['b'])
   deepStrictEqual(convertBookletSongs(selected, songs, 'misto').songs, selected)
+})
+
+test('converte le occorrenze disponibili senza alterare ordine, identità o momenti', () => {
+  const catalog = [
+    { id: 'a', titolo: 'Alba', canti_con_accordi: { canto_id: 'a' } },
+    { id: 'b', titolo: 'Benedizione', canti_con_accordi: null },
+    { id: 'c', titolo: 'Canto', canti_con_accordi: { canto_id: 'c' } },
+  ]
+  const selected = [
+    { key: '1', id: 'a', versione: 'solo_testo', momento: 'Ingresso' },
+    { key: '2', id: 'b', versione: 'solo_testo', momento: 'Offertorio' },
+    { key: '3', id: 'c', versione: 'con_accordi', momento: 'Finale' },
+    { key: '4', id: 'a', versione: 'con_accordi', momento: 'Comunione' },
+  ]
+  const musicians = convertBookletSongs(selected, catalog, 'musicisti')
+  deepStrictEqual(musicians.songs, [selected[0], selected[2], selected[3]].map((song) => ({ ...song, versione: 'con_accordi' })))
+  deepStrictEqual(musicians.removed, [selected[1]])
+  deepStrictEqual(convertBookletSongs(selected, catalog, 'solo_testo'), {
+    songs: selected.map((song) => ({ ...song, versione: 'solo_testo' })), removed: [],
+  })
+  deepStrictEqual(convertBookletSongs(selected, [], 'misto'), { songs: selected, removed: [] })
+  deepStrictEqual(selected.map((song) => song.versione), ['solo_testo', 'solo_testo', 'con_accordi', 'con_accordi'])
+})
+
+test('segnala solo i titoli incompatibili, anche se il canto è scomparso dal catalogo', () => {
+  const selected = [
+    { id: 'a', versione: 'con_accordi', momento: 'Ingresso' },
+    { id: 'b', versione: 'solo_testo', momento: 'Finale' },
+    { id: 'c', versione: 'solo_testo', momento: '' },
+  ]
+  const oldCatalog = [{ id: 'a', titolo: 'Alba' }, { id: 'b', titolo: 'Benedizione' }]
+  const catalog = [{ id: 'b', titolo: 'Benedizione', canti_con_accordi: null }]
+  const text = convertBookletSongs(selected, catalog, 'solo_testo')
+  deepStrictEqual(text.songs, [selected[1]])
+  deepStrictEqual(text.removed, [selected[0], selected[2]])
+  deepStrictEqual(formatBookletRemovalConfirmation(text.removed, catalog, oldCatalog, 'solo_testo'),
+    'I seguenti canti non hanno la versione solo testo e saranno rimossi dalla scaletta:\n- Alba\n- Canto non disponibile (c)\n\nContinuare?')
+  const musicians = convertBookletSongs(selected, catalog, 'musicisti')
+  deepStrictEqual(formatBookletRemovalConfirmation(musicians.removed, catalog, oldCatalog, 'musicisti'),
+    'I seguenti canti non hanno la versione con accordi e saranno rimossi dalla scaletta:\n- Alba\n- Benedizione\n- Canto non disponibile (c)\n\nContinuare?')
 })
 
 test('lettura e stampa rispettano modalità e versioni della scaletta', () => {
