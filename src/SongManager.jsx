@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
 import SongFields, { section } from './SongFields'
 import { useWorkStatus } from './WorkGuard'
 import { fetchAllPages, matchesTitle } from './catalog'
+import { deleteSongRecord } from './songApi'
 
 const emptySong = () => ({ id: null, titolo: '', contenuto: [section()] })
 const buttonStyle = 'rounded border border-slate-400 px-3 py-1 disabled:opacity-50'
@@ -26,7 +27,15 @@ export default function SongManager({ catalogVersion }) {
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
+  const [focusEditor, setFocusEditor] = useState(0)
+  const editorRef = useRef(null)
   useWorkStatus('song', JSON.stringify(song) !== JSON.stringify(savedSong), saving)
+
+  useEffect(() => {
+    if (!focusEditor || !editorRef.current) return
+    editorRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    editorRef.current.focus({ preventScroll: true })
+  }, [focusEditor])
 
   const loadSongs = useCallback(async () => {
     setSongs(await fetchSongs())
@@ -59,6 +68,7 @@ export default function SongManager({ catalogVersion }) {
     setSong(selected)
     setSavedSong(selected)
     setEditorOpen(true)
+    setFocusEditor((value) => value + 1)
     setError('')
     setMessage('')
   }
@@ -69,8 +79,33 @@ export default function SongManager({ catalogVersion }) {
     setSong(empty)
     setSavedSong(empty)
     setEditorOpen(true)
+    setFocusEditor((value) => value + 1)
     setError('')
     setMessage('')
+  }
+
+  async function deleteSong(item) {
+    const draft = song.id === item.id && JSON.stringify(song) !== JSON.stringify(savedSong)
+      ? ' Le modifiche non salvate andranno perse.' : ''
+    if (!window.confirm(`Eliminare definitivamente «${item.titolo}»? Sarà rimosso da tutti i libretti, anche quelli pubblicati.${draft}`)) return
+    setSaving(true)
+    setError('')
+    setMessage('')
+    try {
+      await deleteSongRecord(supabase, item.id)
+      setSongs((previous) => previous.filter((entry) => entry.id !== item.id))
+      if (song.id === item.id) {
+        const empty = emptySong()
+        setSong(empty)
+        setSavedSong(empty)
+        setEditorOpen(false)
+      }
+      setMessage('Canto eliminato dall’archivio e dai libretti.')
+    } catch (failure) {
+      setError(`Impossibile confermare l'eliminazione: ${failure.message}`)
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function save(event) {
@@ -142,14 +177,17 @@ export default function SongManager({ catalogVersion }) {
             {matches.map((item) => (
               <li key={item.id}>
                 <span><strong>{item.titolo}</strong><small>{item.canti_con_accordi ? 'Testo e accordi' : 'Solo testo'}</small></span>
-                <button type="button" className={buttonStyle} disabled={saving} onClick={() => editSong(item)}>Modifica<span className="sr-only"> {item.titolo}</span></button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" className={buttonStyle} disabled={saving} onClick={() => editSong(item)}>Modifica<span className="sr-only"> {item.titolo}</span></button>
+                  <button type="button" className={`${buttonStyle} text-red-700`} disabled={saving} onClick={() => deleteSong(item)}>Elimina<span className="sr-only"> {item.titolo}</span></button>
+                </div>
               </li>
             ))}
           </ul>
         </div>
-        {editorOpen && <form className="surface-card grid gap-4" onSubmit={save}>
+        {editorOpen && <form ref={editorRef} tabIndex={-1} aria-labelledby="song-editor-title" className="surface-card grid gap-4" onSubmit={save}>
         <fieldset className="grid gap-4" disabled={saving}>
-        <div className="section-heading"><h4 className="text-lg font-semibold">{song.id ? 'Modifica canto' : 'Nuovo canto'}</h4>
+        <div className="section-heading"><h4 id="song-editor-title" className="text-lg font-semibold">{song.id ? 'Modifica canto' : 'Nuovo canto'}</h4>
           <button type="button" className={buttonStyle} onClick={closeEditor}>Chiudi editor</button></div>
         <SongFields song={song} setSong={setSong} />
         <div className="flex flex-wrap gap-2">

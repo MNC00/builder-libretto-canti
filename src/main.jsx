@@ -42,9 +42,9 @@ function App() {
       <header className="site-header">
         <div className="site-header-inner">
           <div className="site-brand">
-            <img className="site-logo" src={logo} alt="Logo Progetto Giovani Stimmatini" />
+            <img className="site-logo" src={logo} alt="Logo PgSTIMM" />
             <div>
-              <p className="site-eyebrow">Progetto Giovani Stimmatini</p>
+              <p className="site-eyebrow">PgSTIMM</p>
               <h1>Archivio canti</h1>
             </div>
           </div>

@@ -60,6 +60,9 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
 - In **Gestione**, accedere con email e password e scegliere **Archivio
   canti**, **Importa PDF** o **Libretti**. L'archivio consente di cercare i
   titoli e aprire esplicitamente l'editor con **Modifica**.
+- Per eliminare un canto scegliere **Elimina** e confermare: il canto e le
+  sue versioni vengono rimossi definitivamente anche da tutti i libretti,
+  inclusi quelli pubblicati; i canti rimanenti sono rinumerati.
 - In **Libretti**, scegliere **Nuovo libretto**, compilare entrambe le righe
   del titolo e cercare e selezionare più canti prima di usare **Aggiungi
   selezionati**. Si può aggiungere più volte lo stesso canto, scegliere la
