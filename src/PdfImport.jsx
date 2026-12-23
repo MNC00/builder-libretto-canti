@@ -9,6 +9,7 @@ export default function PdfImport({ onSaved }) {
   const [importing, setImporting] = useState(false)
   const [revision, setRevision] = useState(0)
   const [reviewIncomplete, setReviewIncomplete] = useState(false)
+  const [mode, setMode] = useState('booklet')
   const fileInput = useRef(null)
   const extractionProblem = results.some((result) =>
     result.error || !result.songs?.length || result.pages?.some((page) => page.error || page.lines.every((value) => !value.trim())),
@@ -31,7 +32,7 @@ export default function PdfImport({ onSaved }) {
           if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('Seleziona un file PDF.')
           const { extractPdf } = await import('./pdfExtractor')
           const pages = await extractPdf(file)
-          next.push({ name: file.name, pages, songs: detectSongs(pages, file.name) })
+          next.push({ name: file.name, pages, songs: detectSongs(pages, file.name, { mode }) })
         } catch (error) {
           next.push({ name: file.name, error: error.message })
         }
@@ -60,6 +61,13 @@ export default function PdfImport({ onSaved }) {
     <section className="mt-8 border-t border-slate-200 pt-6" aria-labelledby="pdf-title">
       <h3 id="pdf-title" className="text-xl font-semibold">Importa da PDF</h3>
       <p className="mt-2 text-slate-600">L'estrazione avviene nel browser. I PDF scansionati senza testo non sono supportati.</p>
+      <label className="mt-4 grid max-w-md gap-1">
+        Tipo dei PDF da importare
+        <select className="rounded border border-slate-400 bg-white px-3 py-2" value={mode} disabled={busy || importing} onChange={(event) => setMode(event.target.value)}>
+          <option value="booklet">Libretto: suddivisione automatica</option>
+          <option value="single">Un canto per PDF</option>
+        </select>
+      </label>
       <div className="mt-4 rounded border-2 border-dashed border-slate-400 p-4" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
         <label className="grid gap-2">
           Trascina qui uno o più PDF oppure selezionali

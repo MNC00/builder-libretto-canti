@@ -6,6 +6,23 @@ body {
 }
 
 @media screen {
+  .song-editor .tiptap {
+    min-height: 16rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: .75rem;
+    border: 1px solid #94a3b8;
+    border-radius: .375rem;
+    background: white;
+  }
+  .song-editor .tiptap p {
+    margin: 0;
+    min-height: 1.5em;
+  }
+  .song-editor-ritornello { font-weight: 700; }
+  .song-editor-speciale { font-style: italic; }
+  .song-editor-chord { color: #1e40af; font-weight: 700; text-decoration: underline; }
+
   :root {
     --brand: #3b5999;
     --brand-dark: #29477f;

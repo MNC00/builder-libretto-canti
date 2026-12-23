@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
-import SongFields, { section } from './SongFields'
+import SongFields, { section, editorContentError } from './SongFields'
 import { useWorkStatus } from './WorkGuard'
 import { fetchAllPages, matchesTitle } from './catalog'
 import { deleteSongRecord } from './songApi'
@@ -112,6 +112,11 @@ export default function SongManager({ catalogVersion }) {
     event.preventDefault()
     setError('')
     setMessage('')
+    const contentError = editorContentError(song.contenuto)
+    if (contentError) {
+      setError(contentError)
+      return
+    }
     const hasText = song.contenuto.some((item) =>
       item.righe.some((row) => row.some((part) => part.tipo === 'testo' && part.valore.trim())),
     )
@@ -189,9 +194,9 @@ export default function SongManager({ catalogVersion }) {
         <fieldset className="grid gap-4" disabled={saving}>
         <div className="section-heading"><h4 id="song-editor-title" className="text-lg font-semibold">{song.id ? 'Modifica canto' : 'Nuovo canto'}</h4>
           <button type="button" className={buttonStyle} onClick={closeEditor}>Chiudi editor</button></div>
-        <SongFields song={song} setSong={setSong} />
+        <SongFields key={focusEditor} song={song} setSong={setSong} />
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="primary-button" disabled={saving}>{saving ? 'Salvataggio...' : 'Salva canto'}</button>
+          <button type="submit" className="primary-button" disabled={saving || Boolean(editorContentError(song.contenuto))}>{saving ? 'Salvataggio...' : 'Salva canto'}</button>
         </div>
         </fieldset>
       </form>}

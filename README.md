@@ -60,6 +60,10 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
 - In **Gestione**, accedere con email e password e scegliere **Archivio
   canti**, **Importa PDF** o **Libretti**. L'archivio consente di cercare i
   titoli e aprire esplicitamente l'editor con **Modifica**.
+- Nell'editor scrivere o incollare il canto. Selezionare le righe e scegliere
+  **Strofa**, **Ritornello** o **Parte speciale**; selezionare un accordo e
+  usare **Accordo / testo** per distinguerlo o riportarlo a testo. Usare
+  **Anteprima solo testo** per controllare la versione senza accordi.
 - Per eliminare un canto scegliere **Elimina** e confermare: il canto e le
   sue versioni vengono rimossi definitivamente anche da tutti i libretti,
   inclusi quelli pubblicati; i canti rimanenti sono rinumerati.
@@ -79,13 +83,14 @@ arresto inatteso non sono recuperabili.
 
 ## Importare PDF
 
-1. Accedere a **Gestione**, quindi trascinare o selezionare uno o più PDF in
-   **Importa da PDF**. Il file viene elaborato nel browser.
+1. Accedere a **Gestione**, scegliere **Un canto per PDF** oppure lasciare
+   **Libretto: suddivisione automatica**, quindi trascinare o selezionare uno
+   o più PDF in **Importa da PDF**. I file vengono elaborati nel browser.
 2. Controllare il testo estratto di ogni pagina e le card dei canti proposti.
    Titoli e accordi sono riconosciuti con euristiche e possono essere errati.
    Usare la ricerca e i filtri per trovare i canti da rivedere; aprire una card
-   con **Rivedi** per correggere testo, titolo e accordi e scegliere
-   **Ritornello (grassetto)** o **Parte speciale (corsivo)** per ogni sezione.
+   con **Rivedi** per correggere titolo, testo, formattazione e accordi nello
+   stesso editor dell'archivio.
 3. Usare **Escludi canto** per saltare qualsiasi proposta errata; annullare
    la scelta con **Reincludi canto** o ritrovarla nel filtro **Canti esclusi**.
    I possibili duplicati indicano le corrispondenze nell'archivio e negli

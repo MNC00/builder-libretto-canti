@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { chooseUnresolvedDuplicates, findDuplicateMatches, hasDuplicate } from './duplicates'
 import { reviewNeedsRecovery, toggleExclusion, updateReviewedSong } from './pdfReviewState'
-import SongFields from './SongFields'
+import SongFields, { editorContentError } from './SongFields'
 import { fetchAllPages } from './catalog'
 
 const button = 'rounded border border-slate-400 px-3 py-2 text-sm disabled:opacity-50'
@@ -102,9 +102,10 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
           update(index, (item) => ({ ...item, status: 'excluded', error: '' }))
           continue
         }
-        if (!candidate.song.titolo.trim() || !hasSongText(candidate.song)) {
+        const contentError = editorContentError(candidate.song.contenuto)
+        if (contentError || !candidate.song.titolo.trim() || !hasSongText(candidate.song)) {
           failed = true
-          update(index, (item) => ({ ...item, status: 'error', error: 'Inserisci titolo e testo.' }))
+          update(index, (item) => ({ ...item, status: 'error', error: contentError || 'Inserisci titolo e testo.' }))
           continue
         }
         const { error: saveError } = await supabase.rpc('importa_canto', {
@@ -209,6 +210,14 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
                       </select>
                     </label>
                   )}
+                </div>
+              )}
+              {candidate.song.warnings?.length > 0 && (
+                <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+                  <p className="font-semibold">Da controllare nell'estrazione</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {candidate.song.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                  </ul>
                 </div>
               )}
               {candidate.error && <p className="mt-2 text-red-700" role="alert">Non importato: {candidate.error}</p>}

@@ -1,6 +1,6 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { extractLines } from './pdfLines'
+import { extractPositionedLines, orderPositionedLines } from './pdfLines'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -13,7 +13,8 @@ export async function extractPdf(file) {
       try {
         const page = await document.getPage(number)
         const content = await page.getTextContent()
-        pages.push({ number, lines: extractLines(content.items) })
+        const layout = orderPositionedLines(extractPositionedLines(content.items))
+        pages.push({ number, lines: layout.map((line) => line.text), layout })
       } catch (error) {
         pages.push({ number, error: error.message })
       }
