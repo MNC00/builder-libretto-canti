@@ -1,18 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
-import { similarTitles } from './duplicates'
+import { chooseUnresolvedDuplicates, findDuplicateMatches, hasDuplicate } from './duplicates'
 import SongFields from './SongFields'
+
+const button = 'rounded border border-slate-400 px-3 py-2 text-sm disabled:opacity-50'
+
+function hasSongText(song) {
+  return song.contenuto.some((section) =>
+    section.righe.some((line) => line.some((part) => part.tipo === 'testo' && part.valore.trim())),
+  )
+}
 
 async function getTitles() {
   const { data, error } = await supabase.from('canti_solo_testo').select('titolo')
   if (error) throw error
   return data.map((item) => item.titolo)
-}
-
-function findDuplicates(candidates, index, titles) {
-  const title = candidates[index].song.titolo
-  return [...titles, ...candidates.filter((_, position) => position !== index).map((item) => item.song.titolo)]
-    .filter((other) => similarTitles(title, other))
 }
 
 export default function PdfReview({ songs, onSaved, onBusyChange }) {
@@ -21,6 +23,25 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [expanded, setExpanded] = useState(() => new Set())
+  const [progress, setProgress] = useState(null)
+  const titleKey = JSON.stringify(candidates.map((candidate) => candidate.song.titolo))
+  const duplicates = useMemo(() => findDuplicateMatches(JSON.parse(titleKey), titles), [titleKey, titles])
+  const unresolved = candidates.filter((candidate, index) => candidate.status !== 'saved' && !candidate.choice && hasDuplicate(duplicates[index])).length
+  const duplicateCount = duplicates.filter(hasDuplicate).length
+  const savedCount = candidates.filter((candidate) => candidate.status === 'saved').length
+  const excludedCount = candidates.filter((candidate) => candidate.choice === 'exclude' && candidate.status !== 'saved').length
+  const failedCount = candidates.filter((candidate) => candidate.status === 'error').length
+  const missingTextCount = candidates.filter((candidate) => candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song)).length
+  const matches = candidates.map((candidate, index) => ({ candidate, index })).filter(({ candidate, index }) => {
+    if (!candidate.song.titolo.toLocaleLowerCase('it-IT').includes(search.trim().toLocaleLowerCase('it-IT'))) return false
+    if (filter === 'duplicates') return hasDuplicate(duplicates[index])
+    if (filter === 'unresolved') return candidate.status !== 'saved' && !candidate.choice && hasDuplicate(duplicates[index])
+    if (filter === 'errors') return candidate.status === 'error' || (candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song))
+    return true
+  })
 
   useEffect(() => {
     let active = true
@@ -36,31 +57,45 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
     setCandidates((previous) => previous.map((item, position) => position === index ? change(item) : item))
   }
 
+  function toggleExpanded(index) {
+    setExpanded((previous) => {
+      const next = new Set(previous)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }
+
   async function importAll() {
     setBusy(true)
     onBusyChange(true)
     setError('')
+    let saved = false
+    let failed = false
+    let completed = false
     try {
       const latestTitles = await getTitles()
       setTitles(latestTitles)
+      const latestDuplicates = findDuplicateMatches(candidates.map((candidate) => candidate.song.titolo), latestTitles)
       const incomplete = candidates.some((candidate, index) =>
-        candidate.status !== 'saved' && findDuplicates(candidates, index, latestTitles).length > 0 && !candidate.choice,
+        candidate.status !== 'saved' && hasDuplicate(latestDuplicates[index]) && !candidate.choice,
       )
       if (incomplete) {
+        setFilter('unresolved')
+        setSearch('')
         setError('Scegli cosa fare per ogni possibile duplicato prima di importare.')
         return
       }
       for (let index = 0; index < candidates.length; index += 1) {
+        setProgress({ current: index + 1, total: candidates.length })
         const candidate = candidates[index]
         if (candidate.status === 'saved') continue
         if (candidate.choice === 'exclude') {
           update(index, (item) => ({ ...item, status: 'excluded', error: '' }))
           continue
         }
-        const hasText = candidate.song.contenuto.some((section) =>
-          section.righe.some((line) => line.some((part) => part.tipo === 'testo' && part.valore.trim())),
-        )
-        if (!candidate.song.titolo.trim() || !hasText) {
+        if (!candidate.song.titolo.trim() || !hasSongText(candidate.song)) {
+          failed = true
           update(index, (item) => ({ ...item, status: 'error', error: 'Inserisci titolo e testo.' }))
           continue
         }
@@ -70,59 +105,119 @@ export default function PdfReview({ songs, onSaved, onBusyChange }) {
           p_contenuto: candidate.song.contenuto,
         })
         if (saveError) {
+          failed = true
           update(index, (item) => ({ ...item, status: 'error', error: saveError.message }))
         } else {
           update(index, (item) => ({ ...item, status: 'saved', error: '' }))
-          onSaved()
+          saved = true
         }
       }
+      completed = true
     } catch (failure) {
       setError(`Importazione non riuscita: ${failure.message}`)
     } finally {
+      if (saved) onSaved()
+      if (failed) {
+        setFilter('errors')
+        setSearch('')
+      } else if (completed) {
+        setFilter((previous) => previous === 'errors' || previous === 'unresolved' ? 'all' : previous)
+      }
+      setProgress(null)
       setBusy(false)
       onBusyChange(false)
     }
   }
 
   return (
-    <section className="mt-4 grid gap-4" aria-labelledby="review-title">
-      <h4 id="review-title" className="text-lg font-semibold">Revisione dei canti estratti</h4>
-      {candidates.map((candidate, index) => {
-        const duplicates = findDuplicates(candidates, index, titles)
-        const setSong = (change) => update(index, (item) => {
-          const next = typeof change === 'function' ? change(item.song) : change
-          return { ...item, song: next, choice: next.titolo !== item.song.titolo ? '' : item.choice, status: 'pending', error: '' }
-        })
-        return (
-          <article className="grid gap-3 rounded border border-slate-300 p-4" key={index}>
-            <h5 className="font-semibold">Canto {index + 1}: {candidate.song.titolo}</h5>
-            <fieldset className="grid gap-3" disabled={busy || candidate.status === 'saved'}>
-              <SongFields song={candidate.song} setSong={setSong} />
-              {(duplicates.length > 0 || candidate.choice) && (
-                <label className="grid gap-1">
-                  Possibile duplicato: {duplicates.join(', ')}
-                  <select value={candidate.choice} onChange={(event) => update(index, (item) => ({ ...item, choice: event.target.value, status: 'pending' }))}>
-                    <option value="">Scegli un'azione</option>
-                    <option value="include">Importa come nuovo canto</option>
-                    <option value="exclude">Escludi</option>
-                  </select>
-                </label>
+    <section className="mt-6 grid gap-4" aria-labelledby="review-title">
+      <div>
+        <h4 id="review-title" className="text-lg font-semibold">Revisione dei canti estratti</h4>
+        <p className="mt-1 text-sm text-slate-600">Apri un canto per correggerlo. Nulla viene salvato prima di «Importa Tutto».</p>
+        <p className="mt-2 text-sm" role="status">
+          {candidates.length} proposti · {ready ? `${duplicateCount} possibili duplicati · ${unresolved} da decidere` : 'Controllo duplicati in corso...'} · {savedCount} importati · {excludedCount} esclusi{missingTextCount > 0 && ` · ${missingTextCount} senza testo`}{failedCount > 0 && ` · ${failedCount} con errori`}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">Cerca per titolo
+          <input className="rounded border border-slate-400 px-3 py-2" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm">Mostra
+          <select className="rounded border border-slate-400 px-3 py-2" value={filter} onChange={(event) => setFilter(event.target.value)}>
+            <option value="all">Tutti i canti</option>
+            <option value="duplicates">Possibili duplicati</option>
+            <option value="unresolved">Duplicati senza scelta</option>
+            <option value="errors">Da correggere / errori</option>
+          </select>
+        </label>
+        <span className="text-sm text-slate-600">{matches.length} visibili</span>
+      </div>
+      <div className="rounded border border-amber-300 bg-amber-50 p-3">
+        <p className="font-semibold">Azioni sui duplicati senza scelta ({unresolved})</p>
+        <p className="mt-1 text-sm">Si applicano a tutti i canti proposti, anche se nascosti dai filtri. Le scelte già fatte non cambiano.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" className={button} disabled={!ready || busy || !unresolved} onClick={() => setCandidates((previous) => chooseUnresolvedDuplicates(previous, duplicates, 'exclude'))}>Escludi duplicati senza scelta</button>
+          <button type="button" className={button} disabled={!ready || busy || !unresolved} onClick={() => setCandidates((previous) => chooseUnresolvedDuplicates(previous, duplicates, 'include'))}>Importa duplicati senza scelta</button>
+        </div>
+      </div>
+      {matches.length === 0 && <p>Nessun canto corrisponde ai filtri.</p>}
+      <div className="grid gap-3">
+        {matches.map(({ candidate, index }) => {
+          const duplicate = duplicates[index]
+          const isOpen = expanded.has(index)
+          const setSong = (change) => update(index, (item) => {
+            const next = typeof change === 'function' ? change(item.song) : change
+            return { ...item, song: next, choice: next.titolo !== item.song.titolo ? '' : item.choice, status: 'pending', error: '' }
+          })
+          return (
+            <article className={`rounded border p-3 ${hasDuplicate(duplicate) ? 'border-amber-400 bg-amber-50' : 'border-slate-300'}`} key={candidate.requestId}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h5 className="font-semibold">{index + 1}. {candidate.song.titolo || 'Senza titolo'}</h5>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  {hasDuplicate(duplicate) && <span className="rounded bg-amber-200 px-2 py-1 font-semibold">Possibile duplicato</span>}
+                  {candidate.status === 'saved' && <span className="rounded bg-green-100 px-2 py-1">Importato</span>}
+                  {candidate.choice === 'exclude' && candidate.status !== 'saved' && <span className="rounded bg-slate-200 px-2 py-1">Escluso</span>}
+                  {candidate.status === 'error' && <span className="rounded bg-red-100 px-2 py-1">Da correggere</span>}
+                  {candidate.status !== 'saved' && candidate.choice !== 'exclude' && !hasSongText(candidate.song) && <span className="rounded bg-red-100 px-2 py-1">Testo mancante</span>}
+                  <button type="button" className={button} aria-expanded={isOpen} onClick={() => toggleExpanded(index)}>{isOpen ? 'Chiudi' : 'Rivedi'}<span className="sr-only"> {candidate.song.titolo}</span></button>
+                </div>
+              </div>
+              {(hasDuplicate(duplicate) || candidate.choice) && (
+                <div className="mt-3 text-sm">
+                  {duplicate.archive.length > 0 && <p>Simile nell'archivio: {duplicate.archive.join(', ')}</p>}
+                  {duplicate.batch.length > 0 && <p>Simile tra i canti proposti: {duplicate.batch.map((other) => `${other + 1}. ${candidates[other].song.titolo}`).join(', ')}</p>}
+                  {!hasDuplicate(duplicate) && <p>Questo canto non risulta più simile a un altro. Puoi cambiare la scelta precedente.</p>}
+                  {candidate.status !== 'saved' && (
+                    <label className="mt-2 grid max-w-sm gap-1 font-medium">Scelta per {candidate.song.titolo}
+                      <select className="rounded border border-slate-400 bg-white px-3 py-2 font-normal" disabled={busy} value={candidate.choice} onChange={(event) => update(index, (item) => ({ ...item, choice: event.target.value, status: 'pending', error: '' }))}>
+                        <option value="">Scegli un'azione</option>
+                        <option value="include">Importa come nuovo canto</option>
+                        <option value="exclude">Escludi</option>
+                      </select>
+                    </label>
+                  )}
+                </div>
               )}
-            </fieldset>
-            {candidate.status === 'saved' && <p role="status">Importato.</p>}
-            {candidate.status === 'excluded' && <p role="status">Escluso.</p>}
-            {candidate.error && <p role="alert">Non importato: {candidate.error}</p>}
-          </article>
-        )
-      })}
+              {candidate.error && <p className="mt-2 text-red-700" role="alert">Non importato: {candidate.error}</p>}
+              {isOpen && (
+                <fieldset className="mt-4 grid gap-3" disabled={busy || candidate.status === 'saved'}>
+                  <legend className="sr-only">Modifica {candidate.song.titolo}</legend>
+                  <SongFields song={candidate.song} setSong={setSong} />
+                </fieldset>
+              )}
+            </article>
+          )
+        })}
+      </div>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!ready && error && (
-        <button type="button" onClick={async () => {
+        <button type="button" className={`${button} justify-self-start`} onClick={async () => {
           setError('')
           try { setTitles(await getTitles()); setReady(true) }
           catch (failure) { setError(`Impossibile controllare i duplicati: ${failure.message}`) }
         }}>Riprova il controllo dei duplicati</button>
       )}
+      {progress && <p role="status">Importazione: {progress.current} di {progress.total}</p>}
       <button type="button" className="justify-self-start rounded bg-slate-800 px-4 py-2 text-white disabled:opacity-50" onClick={importAll} disabled={!ready || busy}>
         {busy ? 'Importazione in corso...' : 'Importa Tutto'}
       </button>

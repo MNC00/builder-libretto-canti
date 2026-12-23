@@ -8,6 +8,7 @@ export function similarTitles(first, second) {
   if (!a || !b) return false
   if (a === b) return true
   if (Math.min(a.length, b.length) < 5) return false
+  if (Math.abs(a.length - b.length) / Math.max(a.length, b.length) > 0.15) return false
   let previous = Array.from({ length: b.length + 1 }, (_, index) => index)
   for (let i = 1; i <= a.length; i += 1) {
     const row = [i]
@@ -17,4 +18,30 @@ export function similarTitles(first, second) {
     previous = row
   }
   return previous[b.length] / Math.max(a.length, b.length) <= 0.15
+}
+
+export function findDuplicateMatches(candidateTitles, archiveTitles) {
+  const matches = candidateTitles.map(() => ({ archive: [], batch: [] }))
+  candidateTitles.forEach((title, index) => {
+    matches[index].archive = [...new Set(archiveTitles.filter((other) => similarTitles(title, other)))]
+    for (let other = 0; other < index; other += 1) {
+      if (similarTitles(title, candidateTitles[other])) {
+        matches[index].batch.push(other)
+        matches[other].batch.push(index)
+      }
+    }
+  })
+  return matches
+}
+
+export function hasDuplicate(matches) {
+  return matches.archive.length > 0 || matches.batch.length > 0
+}
+
+export function chooseUnresolvedDuplicates(candidates, matches, choice) {
+  return candidates.map((candidate, index) => (
+    candidate.status !== 'saved' && !candidate.choice && hasDuplicate(matches[index])
+      ? { ...candidate, choice, status: 'pending', error: '' }
+      : candidate
+  ))
 }

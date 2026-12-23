@@ -52,23 +52,24 @@ export default function PdfImport({ onSaved }) {
           <li className="rounded border border-slate-200 p-3" key={`${result.name}-${index}`}>
             <h4 className="font-semibold">{result.name}</h4>
             {result.error && <p className="text-red-700" role="alert">Estrazione non riuscita: {result.error}</p>}
-            {result.songs?.length > 0 && (
-              <ul className="mt-2 list-inside list-disc">
-                {result.songs.map((song, songIndex) => <li key={songIndex}>{song.titolo} — {song.accordi ? 'possibili accordi' : 'solo testo'}</li>)}
-              </ul>
-            )}
-            {result.pages?.map((page) => (
+            {result.songs && <p className="mt-2">{result.songs.length} canti proposti · {result.pages.length} pagine</p>}
+            {result.pages?.filter((page) => page.error || page.lines.every((value) => !value.trim())).map((page) => (
               <div className="mt-2" key={page.number}>
                 {page.error && <p className="text-red-700" role="alert">Pagina {page.number}: {page.error}</p>}
                 {!page.error && page.lines.every((value) => !value.trim()) && <p role="alert">Pagina {page.number}: nessun testo estraibile.</p>}
-                {!page.error && page.lines.some((value) => value.trim()) && (
-                  <details>
-                    <summary>Pagina {page.number}: testo estratto</summary>
-                    <pre className="mt-2 overflow-auto whitespace-pre-wrap">{page.lines.join('\n')}</pre>
-                  </details>
-                )}
               </div>
             ))}
+            {result.pages?.some((page) => !page.error && page.lines.some((value) => value.trim())) && (
+              <details className="mt-2">
+                <summary className="cursor-pointer">Mostra testo estratto per pagina</summary>
+                {result.pages.filter((page) => !page.error && page.lines.some((value) => value.trim())).map((page) => (
+                  <details className="mt-2" key={page.number}>
+                    <summary className="cursor-pointer">Pagina {page.number}</summary>
+                    <pre className="mt-2 overflow-auto whitespace-pre-wrap">{page.lines.join('\n')}</pre>
+                  </details>
+                ))}
+              </details>
+            )}
           </li>
         ))}
       </ul>

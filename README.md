@@ -58,11 +58,15 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
    **Importa da PDF**. Il file viene elaborato nel browser.
 2. Controllare il testo estratto di ogni pagina e le card dei canti proposti.
    Titoli e accordi sono riconosciuti con euristiche e possono essere errati.
-   Nelle card si possono correggere testo, titolo e accordi e scegliere
+   Usare la ricerca e i filtri per trovare i canti da rivedere; aprire una card
+   con **Rivedi** per correggere testo, titolo e accordi e scegliere
    **Ritornello (grassetto)** o **Parte speciale (corsivo)** per ogni sezione.
-3. Per ogni possibile duplicato scegliere se importare un nuovo canto o
-   escluderlo, quindi selezionare **Importa Tutto**. Eventuali errori restano
-   visibili e i canti non salvati possono essere riprovati.
+3. I possibili duplicati indicano le corrispondenze nell'archivio e negli
+   altri canti proposti. Scegliere per ciascuno se importarlo come nuovo o
+   escluderlo; i pulsanti collettivi agiscono su tutti i duplicati senza
+   scelta, anche nascosti dai filtri, senza modificare le decisioni già prese.
+   Selezionare **Importa Tutto** per salvare. Eventuali errori restano visibili
+   e i canti non salvati possono essere riprovati.
 
 Non è previsto OCR: le pagine scansionate senza testo estraibile sono
 segnalate e non possono essere importate automaticamente. Un PDF può contenere
