@@ -1,13 +1,13 @@
 import { createPortal } from 'react-dom'
 import SongContent from './SongContent'
 
-export default function PrintBooklet({ model }) {
+export default function PrintBooklet({ model, options }) {
   return createPortal(
-    <div id="print-root" aria-hidden="true">
+    <div id="print-root" aria-hidden="true" style={{ '--print-font-size': `${options.fontSize}pt` }}>
       <section className="print-cover">
-        <div className="print-cover-heading">{model.heading}</div>
-        <h1 className="print-cover-title"><span>{model.title1}</span><span>{model.title2}</span></h1>
-        <div className="print-cover-group">{model.group}</div>
+        <div className={`print-cover-heading print-cover-font-${options.coverFonts.heading}`}>{model.heading}</div>
+        <h1 className={`print-cover-title print-cover-font-${options.coverFonts.title}`}><span>{model.title1}</span><span>{model.title2}</span></h1>
+        <div className={`print-cover-group print-cover-font-${options.coverFonts.group}`}>{model.group}</div>
       </section>
       <section className="print-songs">
         {model.songs.map((song) => (

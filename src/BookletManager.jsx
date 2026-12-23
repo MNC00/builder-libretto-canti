@@ -186,7 +186,7 @@ export default function BookletManager({ catalogVersion }) {
       {message && <p className="mb-3" role="status">{message}</p>}
       {loading && <p role="status">Caricamento libretti...</p>}
       {!loading && !error && !data.booklets.length && <p className="surface-card">Non ci sono libretti. Creane uno per iniziare.</p>}
-      {data.booklets.length > 0 && <ul className="booklet-grid">
+      {data.booklets.length > 0 && <ul className="booklet-grid" tabIndex={0} aria-label="Libretti in gestione">
         {data.booklets.map((item) => <li className="surface-card" key={item.id}>
           <p className="section-kicker">{item.pubblicato ? 'Pubblicato' : 'Bozza'}</p>
           <h4 className="text-lg font-semibold">{item.titolo_riga_1} {item.titolo_riga_2}</h4>
@@ -227,7 +227,7 @@ export default function BookletManager({ catalogVersion }) {
             <input type="search" className="input-control" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cerca per titolo" />
           </label>
           {matches.length === 0 && <p className="mt-3">{data.songs.length ? 'Nessun canto corrisponde alla ricerca.' : 'Nessun canto disponibile.'}</p>}
-          <ul className="picker-list">
+          <ul className="picker-list" tabIndex={0} aria-label="Canti disponibili">
             {matches.map((item) => <li key={`${item.id}:${item.versione}`}><label>
               <input type="checkbox" checked={selectedSongs.some((selected) => selected.id === item.id && selected.versione === item.versione)} onChange={(event) => {
                 const checked = event.target.checked
@@ -240,7 +240,7 @@ export default function BookletManager({ catalogVersion }) {
         </div>
         <h5 className="font-semibold">Canti nel libretto ({booklet.canti.length})</h5>
         {booklet.canti.length === 0 && <p className="text-sm text-slate-600">Seleziona i canti dall'archivio qui sopra.</p>}
-        <ol className="grid gap-2">
+        <ol className="booklet-order grid gap-2" tabIndex={0} aria-label="Scaletta del libretto">
           {booklet.canti.map((item, index) => (
             <li className="flex flex-wrap items-center gap-2 rounded border border-slate-200 p-2" key={item.key}
               draggable onDragStart={() => setDragged(index)} onDragEnd={() => setDragged(null)}

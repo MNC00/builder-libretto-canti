@@ -33,3 +33,14 @@ test('scorre alla velocità impostata e cancella il frame', () => {
   stop()
   assert.equal(cancelled, 3)
 })
+
+test('lo scorrimento automatico usa il contenitore del libretto', () => {
+  let callback
+  let distance = 0
+  const window = { requestAnimationFrame(fn) { callback = fn; return 1 }, cancelAnimationFrame() {}, scrollBy() { assert.fail('finestra scorsa') } }
+  const stop = startAutoScroll(window, 20, { scrollBy(x, y) { distance += y } })
+  callback(0)
+  callback(50)
+  assert.equal(distance, 1)
+  stop()
+})

@@ -9,7 +9,7 @@ export default function SongComparison({ left, right, leftAction, rightAction })
           <p className="my-2 text-sm"><span className="rounded bg-slate-200 px-2 py-1">{song.chords ? 'Con accordi' : 'Solo testo'}</span>
             {song.usage !== undefined && <> · {song.contenuto.filter((section) => section.tipo === 'strofa').length} strofe · {song.usage} libretti</>}
           </p>
-          <div className="max-h-80 overflow-auto text-sm"><SongContent content={song.contenuto} showChords /></div>
+          <div className="song-comparison-scroll max-h-80 overflow-auto text-sm" tabIndex={0} role="region" aria-label={`Testo ${song.label}`}><SongContent content={song.contenuto} showChords /></div>
           {action}
         </section>
       ))}

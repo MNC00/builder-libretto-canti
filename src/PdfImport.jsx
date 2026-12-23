@@ -93,7 +93,7 @@ export default function PdfImport({ onSaved }) {
                 {result.pages.filter((page) => !page.error && page.lines.some((value) => value.trim())).map((page) => (
                   <details className="mt-2" key={page.number}>
                     <summary className="cursor-pointer">Pagina {page.number}</summary>
-                    <pre className="mt-2 overflow-auto whitespace-pre-wrap">{page.lines.join('\n')}</pre>
+                    <pre className="pdf-page-text mt-2 overflow-auto whitespace-pre-wrap" tabIndex={0} aria-label="Testo estratto dalla pagina">{page.lines.join('\n')}</pre>
                   </details>
                 ))}
               </details>

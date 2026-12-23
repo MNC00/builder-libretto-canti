@@ -1,11 +1,9 @@
 import { PDFDocument } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { chordSegments, parseChordLine } from './chordLine.js'
+import { resolvePrintOptions } from './printOptions.js'
 
-const fontSize = 10
-const lineHeight = 13.5
-
-function wrap(parts, font, boldFont, maxWidth) {
+function wrap(parts, font, boldFont, maxWidth, fontSize) {
   const lines = [[]]
   let used = 0
   for (const part of parts) {
@@ -45,8 +43,10 @@ function wrap(parts, font, boldFont, maxWidth) {
   return lines
 }
 
-export async function generatePdf(model, fontBytes, format = 'a4') {
+export async function generatePdf(model, fontBytes, format = 'a4', options = {}) {
   if (!['a4', 'booklet'].includes(format)) throw new Error('Formato PDF non valido.')
+  const { fontSize, coverFonts } = resolvePrintOptions(format, options)
+  const lineHeight = fontSize * 1.35
   const booklet = format === 'booklet'
   const width = booklet ? 841.89 / 2 : 595.276
   const height = booklet ? 595.276 : 841.89
@@ -63,6 +63,18 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
     italic: await document.embedFont(fontBytes.italic, { subset: true }),
     boldItalic: await document.embedFont(fontBytes.boldItalic, { subset: true }),
   }
+  const coverFont = {}
+  for (const name of new Set(Object.values(coverFonts))) {
+    if (name === 'sans') coverFont[name] = { normal: fonts.normal, bold: fonts.bold }
+    else if (name === 'italic') coverFont[name] = { normal: fonts.italic, bold: fonts.boldItalic }
+    else {
+      if (!fontBytes[`${name}Normal`] || !fontBytes[`${name}Bold`]) throw new Error(`Font di copertina ${name} non disponibile.`)
+      coverFont[name] = {
+        normal: await document.embedFont(fontBytes[`${name}Normal`], { subset: true }),
+        bold: await document.embedFont(fontBytes[`${name}Bold`], { subset: true }),
+      }
+    }
+  }
   const bottomMargin = booklet
     ? topMargin + Math.max(...Object.values(fonts).map((font) => font.heightAtSize(fontSize) - font.heightAtSize(fontSize, { descender: false })))
     : margin
@@ -74,10 +86,13 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
     page.drawText(text, { x: (width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
   }
 
-  center(model.heading, height - topMargin - 12, fonts.normal, 11)
-  center(model.title1, height / 2 + 5, fonts.bold, 24)
-  center(model.title2, height / 2 - 27, fonts.bold, 24)
-  center(model.group, booklet ? topMargin + fonts.normal.heightAtSize(11) - fonts.normal.heightAtSize(11, { descender: false }) : margin, fonts.normal, 11)
+  const headingFont = coverFont[coverFonts.heading].normal
+  const titleFont = coverFont[coverFonts.title].bold
+  const groupFont = coverFont[coverFonts.group].normal
+  center(model.heading, height - topMargin - 12, headingFont, 11)
+  center(model.title1, height / 2 + 5, titleFont, 24)
+  center(model.title2, height / 2 - 27, titleFont, 24)
+  center(model.group, booklet ? topMargin + groupFont.heightAtSize(11) - groupFont.heightAtSize(11, { descender: false }) : margin, groupFont, 11)
 
   let column = 0
   let y = height - topMargin
@@ -111,7 +126,7 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
   function songLines(line, base, showChords) {
     const { characters, chords } = parseChordLine(line)
     if (!showChords || !chords.length) {
-      return wrap([{ text: characters.join(''), bold: false }], base, fonts.bold, columnWidth)
+      return wrap([{ text: characters.join(''), bold: false }], base, fonts.bold, columnWidth, fontSize)
         .map((parts) => ({ parts, height: lineHeight }))
     }
     const rows = [{ cells: [], height: lineHeight * 2 }]
@@ -152,8 +167,8 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
 
   if (model.songs.length) nextPage()
   for (const song of model.songs) {
-    const title = wrap([{ text: `${song.number}. ${song.title.toLocaleUpperCase('it-IT')}`, bold: true }], fonts.bold, fonts.bold, columnWidth)
-    const moment = song.moment ? wrap([{ text: song.moment, bold: true }], fonts.bold, fonts.bold, columnWidth) : []
+    const title = wrap([{ text: `${song.number}. ${song.title.toLocaleUpperCase('it-IT')}`, bold: true }], fonts.bold, fonts.bold, columnWidth, fontSize)
+    const moment = song.moment ? wrap([{ text: song.moment, bold: true }], fonts.bold, fonts.bold, columnWidth, fontSize) : []
     ensure((moment.length + title.length + 1) * lineHeight)
     drawWrapped(moment)
     drawWrapped(title)
@@ -177,7 +192,7 @@ export async function generatePdf(model, fontBytes, format = 'a4') {
   page.drawText('INDICE ALFABETICO', { x: margin, y: y - lineHeight, size: fontSize, font: fonts.bold })
   y -= lineHeight + 8
   for (const song of model.index) {
-    const lines = wrap([{ text: song.title.toLocaleUpperCase('it-IT'), bold: false }], fonts.normal, fonts.bold, columnWidth - 28)
+    const lines = wrap([{ text: song.title.toLocaleUpperCase('it-IT'), bold: false }], fonts.normal, fonts.bold, columnWidth - 28, fontSize)
     const blockHeight = lines.length * lineHeight
     if (blockHeight <= height - topMargin - bottomMargin && y - blockHeight < bottomMargin) nextColumn()
     for (let index = 0; index < lines.length; index += 1) {

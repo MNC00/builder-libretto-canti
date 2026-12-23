@@ -228,7 +228,7 @@ export default function SongManager({ catalogVersion }) {
           {!loading && !error && songs.length === 0 && <p className="mt-3">Nessun canto presente. Aggiungi il primo canto o importa un PDF.</p>}
           {!loading && !error && songs.length > 0 && matches.length === 0 && <p className="mt-3">Nessun canto corrisponde alla ricerca.</p>}
           {!loading && matches.length > 0 && <p className="mt-3 text-sm text-slate-600">{matches.length} canti trovati</p>}
-          <ul className="catalog-list">
+          <ul className="catalog-list" tabIndex={0} aria-label="Risultati archivio canti">
             {matches.map((item) => (
               <li key={item.id}>
                 <span><button type="button" className="text-left font-semibold underline" onClick={() => setPreview(item)}>{item.titolo}</button><small>{item.canti_con_accordi ? 'Accordi' : 'Solo testo'} · {item.usageCount} libretti</small>{item.excerpt && <small>{item.excerpt}</small>}</span>

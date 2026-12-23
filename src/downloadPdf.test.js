@@ -5,16 +5,17 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { createServer } from 'vite'
 
 test('scarica o apre il PDF scelto e segnala errori di generazione', async () => {
-  const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom' })
+  const server = await createServer({ server: { middlewareMode: true, hmr: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom' })
   const original = { fetch: globalThis.fetch, document: globalThis.document, timeout: globalThis.setTimeout, create: URL.createObjectURL, revoke: URL.revokeObjectURL }
   let blob
   let clicked = false
   const link = { click: () => { clicked = true }, remove: () => {} }
   try {
     globalThis.fetch = async (url) => {
-      const name = url.match(/noto-sans-latin-(?:400|700)-(?:normal|italic)\.woff/u)?.[0]
+      const name = url.match(/noto-(?:sans-mono|sans|serif)-latin-(?:400|700)-(?:normal|italic)\.woff/u)?.[0]
       assert.ok(name)
-      const bytes = await readFile(new URL(`../node_modules/@fontsource/noto-sans/files/${name}`, import.meta.url))
+      const family = name.startsWith('noto-sans-mono-') ? 'noto-sans-mono' : name.startsWith('noto-serif-') ? 'noto-serif' : 'noto-sans'
+      const bytes = await readFile(new URL(`../node_modules/@fontsource/${family}/files/${name}`, import.meta.url))
       return { ok: true, arrayBuffer: async () => bytes }
     }
     globalThis.document = { createElement: () => link, body: { append: () => {} } }
@@ -27,7 +28,7 @@ test('scarica o apre il PDF scelto e segnala errori di generazione', async () =>
     URL.revokeObjectURL = () => {}
     const { downloadPdf, openPdf } = await server.ssrLoadModule('/src/downloadPdf.js')
     const model = { heading: '', title1: 'Titolo', title2: '', group: '', songs: [], index: [] }
-    await downloadPdf(model, 'a4')
+    await downloadPdf(model, 'a4', { fontSize: 13, coverFonts: { heading: 'serif', title: 'mono', group: 'italic' } })
     assert.ok(clicked)
     assert.equal(link.download, 'libretto.pdf')
     const target = { closed: false, location: { href: '' } }

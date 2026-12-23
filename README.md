@@ -152,6 +152,9 @@ ripristina la tonalità. **Modalità Leggio** attiva il tema scuro, tenta di
 mantenere acceso lo schermo e consente di regolare lo scorrimento automatico.
 
 - **Stampa / Scarica PDF** apre la scelta fra standard A4 verticale e opuscolo.
+- Scegliere la dimensione di stampa (8–13 pt, inizialmente 10 per A4 e 9 per
+  opuscolo) e un font per ciascuna sezione della copertina. Le scelte valgono
+  per la stampa e il PDF della sessione corrente; non modificano il libretto.
 - **Scarica PDF** salva il formato scelto. L'opuscolo usa fogli A4 orizzontali:
   stampare fronte-retro lato corto, piegare e spillare al centro.
 - **Stampa libretto** apre la stampa del browser per il formato standard oppure

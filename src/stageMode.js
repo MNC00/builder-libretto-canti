@@ -25,7 +25,7 @@ export function keepScreenAwake(navigatorObject, documentObject) {
   }
 }
 
-export function startAutoScroll(windowObject, speed) {
+export function startAutoScroll(windowObject, speed, target = windowObject) {
   let frame
   let previous
   let remaining = 0
@@ -35,7 +35,7 @@ export function startAutoScroll(windowObject, speed) {
       if (remaining >= 1) {
         const distance = Math.floor(remaining)
         remaining -= distance
-        windowObject.scrollBy(0, distance)
+        target.scrollBy(0, distance)
       }
     }
     previous = time

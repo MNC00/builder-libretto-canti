@@ -209,7 +209,7 @@ export default function PdfReview({ songs, onSaved, onBusyChange, onReviewIncomp
         </div>
       </div>
       {matches.length === 0 && <p>Nessun canto corrisponde ai filtri.</p>}
-      <div className="grid gap-3">
+      <div className="pdf-review-list grid gap-3" tabIndex={0} role="region" aria-label="Canti da revisionare">
         {matches.map(({ candidate, index }) => {
           const duplicate = duplicates[index]
           const isOpen = expanded.has(index)

@@ -52,6 +52,7 @@ export default function ChordAlignmentEditor({ song, setSong }) {
   return (
     <div className="grid gap-3">
       <p className="text-sm text-slate-600">Seleziona un accordo per modificarlo o un carattere per aggiungerne uno prima di esso.</p>
+      <div className="song-alignment-list grid gap-3" tabIndex={0} role="region" aria-label="Allineamento accordi">
       {song.contenuto.map((section, sectionIndex) => (
         <div key={sectionIndex} className="grid gap-2 rounded border border-slate-300 p-2">
           <strong className="text-sm capitalize">{section.tipo}</strong>
@@ -83,6 +84,7 @@ export default function ChordAlignmentEditor({ song, setSong }) {
           })}
         </div>
       ))}
+      </div>
       {selected && (
         <div className="sticky bottom-0 z-10 flex flex-wrap items-end gap-2 rounded border border-blue-300 bg-blue-50 p-3 shadow">
           <label className="grid gap-1 text-sm font-semibold">Nome accordo

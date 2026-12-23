@@ -75,7 +75,7 @@ export default function SongFields({ song, setSong }) {
           {mode === 'raw' && song.rawDraft?.map((item, index) => (
             <label key={index} className="grid gap-1">
               <span className="capitalize">{item.tipo} {index + 1}</span>
-              <textarea className={`${fieldStyle} min-h-32 font-mono`} value={item.text} onChange={(event) => updateRaw(index, event.target.value)} />
+              <textarea className={`${fieldStyle} song-raw-text min-h-32 font-mono`} value={item.text} onChange={(event) => updateRaw(index, event.target.value)} />
             </label>
           ))}
           {song.rawError && <p role="alert" className="text-red-700">{song.rawError} Correggi la bozza prima di cambiare vista o salvare.</p>}
@@ -83,11 +83,11 @@ export default function SongFields({ song, setSong }) {
           <button type="button" className="justify-self-start rounded border border-slate-400 px-3 py-1" aria-expanded={chordPreview} onClick={() => setChordPreview(!chordPreview)}>
             {chordPreview ? 'Nascondi anteprima con accordi' : 'Anteprima con accordi'}
           </button>
-          {chordPreview && <div className="rounded border border-slate-300 p-3"><SongContent content={song.contenuto} showChords /></div>}
+          {chordPreview && <div className="song-preview-scroll rounded border border-slate-300 p-3" tabIndex={0} role="region" aria-label="Anteprima con accordi"><SongContent content={song.contenuto} showChords /></div>}
           <button type="button" className="justify-self-start rounded border border-slate-400 px-3 py-1" aria-expanded={preview} onClick={() => setPreview(!preview)}>
             {preview ? 'Nascondi anteprima solo testo' : 'Anteprima solo testo'}
           </button>
-          {preview && <div className="rounded border border-slate-300 p-3"><SongContent content={textOnlyContent(song.contenuto)} showChords={false} /></div>}
+          {preview && <div className="song-preview-scroll rounded border border-slate-300 p-3" tabIndex={0} role="region" aria-label="Anteprima solo testo"><SongContent content={textOnlyContent(song.contenuto)} showChords={false} /></div>}
         </>}
     </>
   )

@@ -8,8 +8,40 @@ async function fonts() {
   const path = '../node_modules/@fontsource/noto-sans/files/'
   const names = ['400-normal', '700-normal', '400-italic', '700-italic']
   const values = await Promise.all(names.map((name) => readFile(new URL(`${path}noto-sans-latin-${name}.woff`, import.meta.url))))
-  return { normal: values[0], bold: values[1], italic: values[2], boldItalic: values[3] }
+  const [serifNormal, serifBold, monoNormal, monoBold] = await Promise.all([
+    '../node_modules/@fontsource/noto-serif/files/noto-serif-latin-400-normal.woff',
+    '../node_modules/@fontsource/noto-serif/files/noto-serif-latin-700-normal.woff',
+    '../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-400-normal.woff',
+    '../node_modules/@fontsource/noto-sans-mono/files/noto-sans-mono-latin-700-normal.woff',
+  ].map((file) => readFile(new URL(file, import.meta.url))))
+  return { normal: values[0], bold: values[1], italic: values[2], boldItalic: values[3], serifNormal, serifBold, monoNormal, monoBold }
 }
+
+test('applica dimensioni e font di copertina selezionati in entrambi i formati', async () => {
+  const song = { id: 'one', number: 1, title: 'Canto', chords: true, content: [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: '[Do]Verso' }]] }] }
+  const model = { heading: 'Evento', title1: 'Titolo', title2: 'Seconda', group: 'Gruppo', songs: [song], index: [song] }
+  for (const format of ['a4', 'booklet']) {
+    for (const fontSize of [8, 13]) {
+      const options = { fontSize, coverFonts: { heading: 'serif', title: 'mono', group: 'italic' } }
+      const loading = getDocument({ data: new Uint8Array(await generatePdf(model, await fonts(), format, options)), useSystemFonts: true })
+      const document = await loading.promise
+      const items = []
+      for (let number = 1; number <= document.numPages; number += 1) items.push(...(await (await document.getPage(number)).getTextContent()).items)
+      const heading = items.find((item) => item.str === 'Evento')
+      const title = items.find((item) => item.str === 'Titolo')
+      const group = items.find((item) => item.str === 'Gruppo')
+      const lyric = items.find((item) => item.str === 'Verso')
+      const chord = items.find((item) => item.str === 'Do')
+      assert.ok(heading && title && group && lyric && chord, `${format}: testi`)
+      assert.equal(new Set([heading.fontName, title.fontName, group.fontName]).size, 3)
+      assert.ok(Math.abs(lyric.transform[0] - fontSize) < 0.1, `${format}: dimensione testo`)
+      assert.ok(Math.abs(chord.transform[0] - fontSize) < 0.1, `${format}: dimensione accordo`)
+      assert.ok(chord.transform[5] > lyric.transform[5])
+      await loading.destroy()
+    }
+  }
+  await assert.rejects(() => generatePdf(model, {}, 'a4', { fontSize: 14 }), /da 8 a 13/)
+})
 
 test('mantiene il momento sopra il titolo nei PDF A4 e opuscolo', async () => {
   const song = { id: 'one', number: 1, title: 'Canto unico', moment: 'Ingresso', content: [{ tipo: 'strofa', righe: [[{ tipo: 'testo', valore: 'Testo' }]] }] }
