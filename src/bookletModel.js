@@ -1,13 +1,30 @@
-export function bookletSongVersions(songs, catalog, musicians) {
+export function bookletSongOptions(catalog, mode) {
+  return catalog.flatMap((song) => {
+    const options = []
+    if (mode !== 'musicisti') options.push({ id: song.id, titolo: song.titolo, versione: 'solo_testo' })
+    if (mode !== 'solo_testo' && song.canti_con_accordi) options.push({ id: song.id, titolo: song.titolo, versione: 'con_accordi' })
+    return options
+  })
+}
+
+export function convertBookletSongs(songs, catalog, mode) {
+  if (mode === 'misto') return { songs, removed: [] }
   const withChords = new Set(catalog.filter((song) => song.canti_con_accordi).map((song) => song.id))
-  return songs.map(({ id }) => ({ id, versione: musicians && withChords.has(id) ? 'con_accordi' : 'solo_testo' }))
+  const removed = mode === 'musicisti' ? songs.filter((song) => !withChords.has(song.id)) : []
+  return {
+    songs: songs.filter((song) => !removed.includes(song)).map((song) => ({
+      ...song, versione: mode === 'musicisti' ? 'con_accordi' : 'solo_testo',
+    })),
+    removed,
+  }
 }
 
 export function createBookletModel(booklet, showChords) {
   const songs = [...booklet.libretto_canti].sort((a, b) => a.posizione - b.posizione).map((entry) => {
     const song = entry.canti_solo_testo
     if (!song) throw new Error('Un canto del libretto non è disponibile.')
-    const enabled = booklet.per_musicisti ?? (entry.versione === 'con_accordi')
+    const mode = booklet.modalita ?? (booklet.per_musicisti == null ? 'misto' : booklet.per_musicisti ? 'musicisti' : 'solo_testo')
+    const enabled = mode === 'musicisti' || (mode === 'misto' && entry.versione === 'con_accordi')
     const chords = showChords && enabled && Boolean(song.canti_con_accordi)
     const content = chords ? song.canti_con_accordi?.contenuto : song.contenuto
     if (!Array.isArray(content)) throw new Error(`La versione richiesta di ${song.titolo} non è disponibile.`)

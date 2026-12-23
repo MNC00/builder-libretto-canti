@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { deepStrictEqual } from 'node:assert'
-import { bookletSongVersions, createBookletModel } from './bookletModel.js'
+import { bookletSongOptions, convertBookletSongs, createBookletModel } from './bookletModel.js'
 
 test('mantiene ordine e versioni e ordina alfabeticamente senza cambiare i numeri', () => {
   const booklet = { libretto_canti: [
@@ -13,15 +13,27 @@ test('mantiene ordine e versioni e ordina alfabeticamente senza cambiare i numer
   deepStrictEqual(createBookletModel(booklet, false).songs[0].content, ['solo'])
 })
 
-test('sceglie globalmente gli accordi disponibili e ripiega sul testo', () => {
-  const songs = [{ id: 'a', canti_con_accordi: { canto_id: 'a' } }, { id: 'b', canti_con_accordi: null }]
-  const selected = [{ id: 'a' }, { id: 'b' }, { id: 'a' }]
-  deepStrictEqual(bookletSongVersions(selected, songs, false).map((song) => song.versione), ['solo_testo', 'solo_testo', 'solo_testo'])
-  deepStrictEqual(bookletSongVersions(selected, songs, true).map((song) => song.versione), ['con_accordi', 'solo_testo', 'con_accordi'])
-  const booklet = { per_musicisti: true, libretto_canti: [
+test('offre le versioni appropriate e converte la scaletta per modalità', () => {
+  const songs = [{ id: 'a', titolo: 'A', canti_con_accordi: { canto_id: 'a' } }, { id: 'b', titolo: 'B', canti_con_accordi: null }]
+  const selected = [{ id: 'a', versione: 'solo_testo' }, { id: 'b', versione: 'solo_testo' }, { id: 'a', versione: 'con_accordi' }]
+  deepStrictEqual(bookletSongOptions(songs, 'solo_testo').map((song) => song.versione), ['solo_testo', 'solo_testo'])
+  deepStrictEqual(bookletSongOptions(songs, 'musicisti').map((song) => [song.id, song.versione]), [['a', 'con_accordi']])
+  deepStrictEqual(bookletSongOptions(songs, 'misto').map((song) => [song.id, song.versione]), [['a', 'solo_testo'], ['a', 'con_accordi'], ['b', 'solo_testo']])
+  deepStrictEqual(convertBookletSongs(selected, songs, 'solo_testo').songs.map((song) => song.versione), ['solo_testo', 'solo_testo', 'solo_testo'])
+  const musicians = convertBookletSongs(selected, songs, 'musicisti')
+  deepStrictEqual(musicians.songs.map((song) => song.versione), ['con_accordi', 'con_accordi'])
+  deepStrictEqual(musicians.removed.map((song) => song.id), ['b'])
+  deepStrictEqual(convertBookletSongs(selected, songs, 'misto').songs, selected)
+})
+
+test('lettura e stampa rispettano modalità e versioni della scaletta', () => {
+  const booklet = { modalita: 'misto', libretto_canti: [
     { id: 'a', posizione: 1, versione: 'solo_testo', canti_solo_testo: { titolo: 'A', contenuto: ['testo'], canti_con_accordi: { contenuto: ['accordi'] } } },
     { id: 'b', posizione: 2, versione: 'solo_testo', canti_solo_testo: { titolo: 'B', contenuto: ['testo'], canti_con_accordi: null } },
+    { id: 'c', posizione: 3, versione: 'con_accordi', canti_solo_testo: { titolo: 'A', contenuto: ['testo'], canti_con_accordi: { contenuto: ['accordi'] } } },
   ] }
-  deepStrictEqual(createBookletModel(booklet, true).songs.map((song) => song.content), [['accordi'], ['testo']])
-  deepStrictEqual(createBookletModel({ ...booklet, per_musicisti: false }, true).songs.map((song) => song.content), [['testo'], ['testo']])
+  deepStrictEqual(createBookletModel(booklet, true).songs.map((song) => song.content), [['testo'], ['testo'], ['accordi']])
+  deepStrictEqual(createBookletModel(booklet, false).songs.map((song) => song.content), [['testo'], ['testo'], ['testo']])
+  deepStrictEqual(createBookletModel({ ...booklet, modalita: 'musicisti' }, true).songs.map((song) => song.content), [['accordi'], ['testo'], ['accordi']])
+  deepStrictEqual(createBookletModel({ ...booklet, modalita: 'solo_testo' }, true).songs.map((song) => song.content), [['testo'], ['testo'], ['testo']])
 })

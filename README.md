@@ -79,12 +79,11 @@ Le credenziali privilegiate restano sul server o nella CLI, mai nell'app.
   inclusi quelli pubblicati; i canti rimanenti sono rinumerati.
 - In **Libretti**, scegliere **Nuovo libretto**, compilare entrambe le righe
   del titolo e cercare e selezionare più canti prima di usare **Aggiungi
-  selezionati**. La spunta **Libretto per musicisti (con accordi)** usa gli
-  accordi disponibili e il solo testo per gli altri canti; senza spunta usa
-  sempre il solo testo. Si può aggiungere più volte lo stesso canto e
-  riordinare trascinando o con le frecce.
-  La funzione richiede la migrazione `booklet_musicians_mode`: i libretti
-  esistenti con almeno un canto con accordi diventano libretti per musicisti.
+  selezionati**. Scegliere **solo testi**, **musicisti** (solo canti con
+  accordi) o **misto** (entrambe le versioni). Cambiando modalità, le versioni
+  vengono convertite quando possibile; i canti senza accordi sono rimossi
+  dalla scaletta dei musicisti solo dopo conferma. Riordinare trascinando
+  o con le frecce. Applicare la migrazione `booklet_song_modes`.
   Salvare come bozza oppure scegliere **Pubblica libretto**.
 - Per cancellare una bozza o un libretto pubblicato usare **Elimina** e
   confermare: l'operazione è definitiva, ma non elimina i canti. Un libretto

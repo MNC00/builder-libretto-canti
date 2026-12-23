@@ -68,6 +68,21 @@ begin
     raise exception 'Modalità musicisti non valida accettata';
   exception when invalid_parameter_value then null;
   end;
+  payload := jsonb_set(payload, '{modalita}', '"misto"');
+  payload := jsonb_set(payload, '{canti}', jsonb_build_array(
+    jsonb_build_object('id', first_song, 'versione', 'solo_testo'),
+    jsonb_build_object('id', first_song, 'versione', 'con_accordi')
+  ));
+  perform public.salva_libretto(booklet, payload);
+  if (select modalita from public.libretti where id = booklet) <> 'misto'
+    or (select count(distinct versione) from public.libretto_canti where libretto_id = booklet) <> 2 then
+    raise exception 'Modalità mista o versioni non salvate';
+  end if;
+  begin
+    perform public.salva_libretto(booklet, jsonb_set(payload, '{modalita}', '"errore"'));
+    raise exception 'Modalità non valida accettata';
+  exception when invalid_parameter_value then null;
+  end;
 end
 $$;
 
